@@ -1,0 +1,170 @@
+id: m8-blocking-the-loop
+district: loop
+sortOrder: 8
+skills: [event-loop-order]
+type: assisted
+title: Blocking the Loop
+objective: >-
+  Scoring a big batch freezes the whole page: no clicks, no progress bar, nothing. Keep
+  scoreAll's results the same, but do the work in chunks and let timers and events run
+  between them.
+acceptance:
+  - 'Scores come back the same, in the same order.'
+  - 'Timers get to run while a big batch is being scored.'
+  - 'An empty list resolves to [].'
+hints:
+  - "async on a function doesn't make its loop asynchronous. Where does the loop give the event loop a turn?"
+  - "Microtasks run before timers. To let a timer in, wait on a macrotask: new Promise((r) => setTimeout(r, 0))."
+echoWhy:
+  - "await yields to the event loop. every await is a chance for timers to run."
+  - "the function is async, so it already runs in the background."
+starterFiles:
+  scoring.ts: |
+    // One item's score: deliberately CPU-heavy.
+    export function score(item: number): number {
+      let x = item;
+      for (let i = 0; i < 2000; i++) x = (x * 31 + i) % 1000003;
+      return x;
+    }
+
+    // Score every item. Keep the page responsive: let timers and
+    // events run while you work.
+    export async function scoreAll(items: number[]): Promise<number[]> {
+      return items.map(score);
+    }
+solutionFiles:
+  scoring.ts: |
+    export function score(item: number): number {
+      let x = item;
+      for (let i = 0; i < 2000; i++) x = (x * 31 + i) % 1000003;
+      return x;
+    }
+
+    export async function scoreAll(items: number[], chunk = 50): Promise<number[]> {
+      const out: number[] = [];
+      for (let i = 0; i < items.length; i += chunk) {
+        for (const item of items.slice(i, i + chunk)) out.push(score(item));
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      return out;
+    }
+tests:
+  scoring.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { score, scoreAll } from "./scoring";
+
+    const batch = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+    describe("scoreAll", () => {
+      it("scores every item", async () => {
+        await expect(scoreAll([1, 2, 3])).resolves.toEqual([score(1), score(2), score(3)]);
+      });
+
+      it("keeps the input order", async () => {
+        const items = batch(120).reverse();
+        await expect(scoreAll(items)).resolves.toEqual(items.map(score));
+      });
+
+      it("lets timers run while it works", async () => {
+        let ticks = 0;
+        const t = setInterval(() => ticks++, 0);
+        await scoreAll(batch(300));
+        clearInterval(t);
+        expect(ticks).toBeGreaterThan(0);
+      });
+
+      it("handles an empty list", async () => {
+        await expect(scoreAll([])).resolves.toEqual([]);
+      });
+    });
+briefRubric:
+  - { id: same-result, label: "Same scores, same order",              keywords: ["same", "order", "result", "unchanged", "identical"] }
+  - { id: chunks,      label: "Splits the work into chunks",           keywords: ["chunk", "batch", "split", "pieces", "slices"] }
+  - { id: yield,       label: "Yields to the event loop between chunks", keywords: ["yield", "event loop", "settimeout", "macrotask", "give way", "breathe"] }
+  - { id: responsive,  label: "Keeps the page responsive",             keywords: ["responsive", "freeze", "block", "ui", "clicks", "timers"] }
+patchVariants:
+  - id: m8-low
+    tier: low
+    flaws: [sync-loop-blocking]
+    flawLines: { scoring.ts: [9, 10] }
+    echoMessage: "done. made scoreAll async so it runs in the background. ship it?"
+    files:
+      scoring.ts: |
+        export function score(item: number): number {
+          let x = item;
+          for (let i = 0; i < 2000; i++) x = (x * 31 + i) % 1000003;
+          return x;
+        }
+
+        export async function scoreAll(items: number[]): Promise<number[]> {
+          const out: number[] = [];
+          for (const item of items) out.push(score(item));
+          return out;
+        }
+  - id: m8-mid
+    tier: mid
+    flaws: [microtask-yield]
+    flawLines: { scoring.ts: [11] }
+    echoMessage: "done. scores in chunks of 50 and awaits between chunks so the loop can breathe. ship it?"
+    files:
+      scoring.ts: |
+        export function score(item: number): number {
+          let x = item;
+          for (let i = 0; i < 2000; i++) x = (x * 31 + i) % 1000003;
+          return x;
+        }
+
+        export async function scoreAll(items: number[], chunk = 50): Promise<number[]> {
+          const out: number[] = [];
+          for (let i = 0; i < items.length; i += chunk) {
+            for (const item of items.slice(i, i + chunk)) out.push(score(item));
+            await Promise.resolve();
+          }
+          return out;
+        }
+  - id: m8-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. chunks of 50, and a setTimeout between chunks so timers and events get a turn."
+    files:
+      scoring.ts: |
+        export function score(item: number): number {
+          let x = item;
+          for (let i = 0; i < 2000; i++) x = (x * 31 + i) % 1000003;
+          return x;
+        }
+
+        export async function scoreAll(items: number[], chunk = 50): Promise<number[]> {
+          const out: number[] = [];
+          for (let i = 0; i < items.length; i += chunk) {
+            for (const item of items.slice(i, i + chunk)) out.push(score(item));
+            await new Promise((r) => setTimeout(r, 0));
+          }
+          return out;
+        }
+ownershipQuestions:
+  - id: q-order
+    kind: predict-order
+    prompt: "With the original scoreAll, put the logs in the order they print."
+    code: |
+      setTimeout(() => console.log("A"), 0);
+      scoreAll([1, 2, 3]).then(() => console.log("B"));
+      console.log("C");
+    options: ["A", "B", "C"]
+    answer: ["C", "B", "A"]
+  - id: q-micro
+    kind: multiple-choice
+    prompt: "Why doesn't `await Promise.resolve()` between chunks let the timer run?"
+    choices:
+      - "It does; any await yields to timers"
+      - "It queues a microtask, and microtasks drain before any timer"
+      - "Promise.resolve is synchronous"
+      - "Timers are paused inside async functions"
+    answer: 1
+  - id: q-user
+    kind: explain
+    prompt: "What does a user notice while the original scoreAll scores 100,000 items, and why?"
+    rubric:
+      - { id: freeze, label: "The page freezes", keywords: ["freeze", "frozen", "unresponsive", "hang", "stuck", "jank", "lock up"] }
+      - { id: why, label: "Nothing else can run until the loop ends", keywords: ["one thread", "single thread", "nothing else", "click", "paint", "timers", "event loop", "blocked"] }

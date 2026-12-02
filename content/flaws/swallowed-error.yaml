@@ -4,7 +4,9 @@ title: rejection caught and dropped
 explanation: >-
   The catch block discards the error, so a failed delivery looks like a success
   and nobody upstream can react to it.
+incident: "A delivery failed overnight and nobody was told. The log is clean."
 mutation: { kind: replace, from: "throw err", to: "/* ignore */" }
 defaultDelayMissions: 2
 detectorTests:
   - rejects when a delivery fails
+  - rejects when both attempts fail

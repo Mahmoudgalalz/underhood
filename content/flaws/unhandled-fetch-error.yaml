@@ -4,6 +4,7 @@ title: request failure has no fallback
 explanation: >-
   When the request rejects, nothing catches it. The page never renders and the error
   surfaces as an unhandled rejection instead of a fallback the user can see.
+incident: "The night shift crashed on a single failed request and took the whole queue down with it."
 mutation: { kind: remove-try-catch }
 defaultDelayMissions: 2
 detectorTests:

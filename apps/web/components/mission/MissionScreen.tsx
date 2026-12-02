@@ -108,7 +108,9 @@ export function MissionScreen({
 
   const manual = state?.mission.type === "manual";
   const energy = Math.max(0, ENERGY.start - energyUsed);
-  const echoOffline = manual || phase === "own" || phase === "done";
+  // Outage missions: Echo drops offline right after it hands over the patch.
+  const outage = state?.mission.type === "outage" && phase !== "brief" && phase !== "generate";
+  const echoOffline = manual || outage || phase === "own" || phase === "done";
   const say = useCallback((text: string, who: EchoLine["who"] = "echo") => setEchoLog((l) => [...l, { who, text }]), []);
 
   // The order shown is a valid (if unchanged) answer to "predict the order".
@@ -183,6 +185,10 @@ export function MissionScreen({
         setFiles(r.patch.files);
         setActiveFile(Object.keys(r.patch.files)[0] ?? "");
         say(r.patch.echoMessage);
+        if (state.mission.type === "outage") {
+          say("[echo is offline. you're on your own for the rest of this shift.]");
+          toast("Echo went offline. Finish the job yourself.", "warning");
+        }
       }
       setPhase("review");
       setTab("code");
@@ -472,7 +478,7 @@ export function MissionScreen({
                             <ThumbsDown size={14} /> Reject
                           </Button>
                           <span className="flex-1" />
-                          {flagged.length > 0 && (
+                          {flagged.length > 0 && !echoOffline && (
                             <Button variant="echo" size="sm" disabled={energy < ENERGY.why} onClick={() => void askEcho("why", flagged[flagged.length - 1]!.line)}>
                               Why line {flagged[flagged.length - 1]!.line}? · {ENERGY.why}
                             </Button>

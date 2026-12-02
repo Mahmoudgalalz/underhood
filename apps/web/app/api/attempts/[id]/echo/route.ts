@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return error(400, "bad_request");
   const m = getMission(a.missionId)!;
-  if (m.type === "manual" || a.phase === "own" || a.phase === "done") return error(409, "echo_offline", "echo is offline.");
+  if (m.type === "manual" || (m.type === "outage" && a.phase !== "brief") || a.phase === "own" || a.phase === "done") return error(409, "echo_offline", "echo is offline.");
   const cost = ENERGY[body.data.action];
   if (a.energyUsed + cost > ENERGY.start) return error(409, "no_energy", "echo is out of energy.");
 

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { schema, uuidv7 } from "@underhood/db";
-import { missions } from "./content";
+import { flaws, missions } from "./content";
 import { db } from "./env";
 import { error } from "./http";
 import type { SessionUser } from "./session";
@@ -60,3 +60,16 @@ export async function licensesOf(userId: string) {
 }
 
 export { uuidv7, sql, inArray };
+
+/**
+ * Approving a flawed patch schedules one delayed consequence, for the variant's primary
+ * (first-listed) flaw, after that flaw's delay in completed missions. SPEC-GAP: every completed
+ * shift counts, including a failed one, since approving a flawed patch usually fails the mission
+ * and the player retries it. Returns the insert for the caller's batch, or null.
+ */
+export function scheduleConsequence(userId: string, attemptId: string, approvedFlawed: boolean, variantFlaws: string[], completedAfter: number) {
+  const flawId = variantFlaws[0];
+  if (!approvedFlawed || !flawId) return null;
+  const delay = flaws.find((f) => f.id === flawId)?.defaultDelayMissions ?? 2;
+  return db().insert(schema.consequences).values({ id: uuidv7(), userId, attemptId, flawId, fireAfterCompletions: completedAfter + delay });
+}

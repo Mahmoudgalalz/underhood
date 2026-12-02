@@ -1,0 +1,163 @@
+id: m6-double-charge
+district: loop
+sortOrder: 6
+skills: [event-loop-order]
+type: assisted
+title: Double Charge
+objective: >-
+  Fares are taken from transit cards with a read, then a write. When two charges hit the same
+  card at once, one of them vanishes. Make charge count every payment, one at a time per
+  account, without slowing down other accounts.
+acceptance:
+  - 'A single charge takes the amount off the balance.'
+  - 'Charges that arrive together on one account all count.'
+  - "Different accounts don't wait for each other."
+hints:
+  - "Between `await getBalance` and `setBalance`, another charge can run. What did it read?"
+  - "Chain each charge for an account onto the previous one's promise, so reads start after the last write."
+echoWhy:
+  - "await makes the read finish before the write. the order's guaranteed."
+  - "the lock covers the write, and the write is what changes the balance."
+starterFiles:
+  fares.ts: |
+    import { api } from "api";
+
+    // Take `amount` from an account. Two charges can arrive at once;
+    // both must count.
+    export async function charge(account: string, amount: number) {
+      const balance = await api.getBalance(account);
+      await api.setBalance(account, balance - amount);
+    }
+solutionFiles:
+  fares.ts: |
+    import { api } from "api";
+
+    const queues = new Map<string, Promise<void>>();
+
+    export function charge(account: string, amount: number): Promise<void> {
+      const prev = queues.get(account) ?? Promise.resolve();
+      const run = prev.then(async () => {
+        const balance = await api.getBalance(account);
+        await api.setBalance(account, balance - amount);
+      });
+      queues.set(account, run.catch(() => {}));
+      return run;
+    }
+tests:
+  fares.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { charge } from "./fares";
+
+    describe("charge", () => {
+      it("takes a single fare", async () => {
+        api.reset();
+        api.setBalance_("card-1", 100);
+        await charge("card-1", 30);
+        expect(api.balanceOf("card-1")).toBe(70);
+      });
+
+      it("counts two charges that arrive together", async () => {
+        api.reset();
+        api.setBalance_("card-1", 100);
+        await Promise.all([charge("card-1", 30), charge("card-1", 20)]);
+        expect(api.balanceOf("card-1")).toBe(50);
+      });
+
+      it("handles ten charges at once", async () => {
+        api.reset();
+        api.setBalance_("card-2", 100);
+        await Promise.all(Array.from({ length: 10 }, () => charge("card-2", 1)));
+        expect(api.balanceOf("card-2")).toBe(90);
+      });
+
+      it("keeps accounts independent", async () => {
+        api.reset();
+        api.setBalance_("a", 50);
+        api.setBalance_("b", 80);
+        await Promise.all([charge("a", 5), charge("b", 10)]);
+        expect([api.balanceOf("a"), api.balanceOf("b")]).toEqual([45, 70]);
+      });
+    });
+briefRubric:
+  - { id: concurrent,  label: "Charges can arrive at the same time",      keywords: ["same time", "concurrent", "together", "at once", "simultaneous", "parallel", "race"] }
+  - { id: all-count,   label: "Every charge counts",                        keywords: ["both", "every charge", "all count", "no lost", "correct balance", "total"] }
+  - { id: serialize,   label: "One read-and-write at a time per account",   keywords: ["one at a time", "lock", "queue", "serialize", "in order", "sequential", "mutex"] }
+  - { id: per-account, label: "Other accounts aren't blocked",               keywords: ["per account", "each account", "independent", "other accounts", "different accounts"] }
+patchVariants:
+  - id: m6-low
+    tier: low
+    flaws: [rmw-race]
+    flawLines: { fares.ts: [4, 5] }
+    echoMessage: "done. read the balance, subtract, write it back. await keeps it in order. ship it?"
+    files:
+      fares.ts: |
+        import { api } from "api";
+
+        export async function charge(account: string, amount: number) {
+          const balance = await api.getBalance(account);
+          await api.setBalance(account, balance - amount);
+        }
+  - id: m6-mid
+    tier: mid
+    flaws: [rmw-race]
+    flawLines: { fares.ts: [6, 8] }
+    echoMessage: "done. added a per-account lock so writes never overlap. ship it?"
+    files:
+      fares.ts: |
+        import { api } from "api";
+
+        const locks = new Map<string, Promise<void>>();
+
+        export async function charge(account: string, amount: number) {
+          const balance = await api.getBalance(account);
+          const prev = locks.get(account) ?? Promise.resolve();
+          const run = prev.then(() => api.setBalance(account, balance - amount));
+          locks.set(account, run);
+          await run;
+        }
+  - id: m6-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. each account has a queue: a charge reads and writes only after the previous one finished. other accounts run in parallel."
+    files:
+      fares.ts: |
+        import { api } from "api";
+
+        const queues = new Map<string, Promise<void>>();
+
+        export function charge(account: string, amount: number): Promise<void> {
+          const prev = queues.get(account) ?? Promise.resolve();
+          const run = prev.then(async () => {
+            const balance = await api.getBalance(account);
+            await api.setBalance(account, balance - amount);
+          });
+          queues.set(account, run.catch(() => {}));
+          return run;
+        }
+ownershipQuestions:
+  - id: q-totals
+    kind: multiple-choice
+    prompt: "With the original code, charges of 30 and 20 hit a balance of 100 at the same time. What can the final balance be?"
+    choices:
+      - "Always 50"
+      - "70 or 80"
+      - "50, 70 or 80"
+      - "0"
+    answer: 1
+  - id: q-why
+    kind: explain
+    prompt: "Why isn't `await` on the read enough to make read-then-write safe?"
+    rubric:
+      - { id: interleave, label: "Other code runs between the read and the write", keywords: ["between", "interleave", "another charge", "meanwhile", "yield", "other code", "in the middle"] }
+      - { id: stale, label: "Both read the same, now stale, balance", keywords: ["stale", "old value", "same balance", "both read", "overwrite", "lost"] }
+  - id: q-chain
+    kind: multiple-choice
+    prompt: "In the fix, why chain each charge onto the previous promise for that account?"
+    choices:
+      - "To make the requests faster"
+      - "So the next read starts only after the last write has finished"
+      - "So errors are ignored"
+      - "To run all accounts one at a time"
+    answer: 1

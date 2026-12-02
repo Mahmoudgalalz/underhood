@@ -4,10 +4,11 @@ title: async callback inside forEach
 explanation: >-
   forEach ignores the promise each async callback returns, so the function resolves
   before any of the work inside the loop has finished.
+incident: "Dispatch reports every delivery done, but trucks are still loading when the confirmation goes out."
 mutation:
   kind: replace
   from: "await Promise.all(ids.map("
   to: "ids.forEach(async ("
-defaultDelayMissions: 2
+defaultDelayMissions: 3
 detectorTests:
   - waits for every delivery before resolving

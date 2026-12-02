@@ -4,7 +4,7 @@ import { schema } from "@underhood/db";
 import { finish, ownershipQuestions, rankFor, type ReviewInput } from "@underhood/game";
 import { flaws, getMission } from "@/lib/content";
 import { db } from "@/lib/env";
-import { inPhase, licensesOf, ownAttempt, uuidv7 } from "@/lib/game";
+import { inPhase, licensesOf, ownAttempt, scheduleConsequence } from "@/lib/game";
 import { aiGrader, aiUsageUpdate } from "@/lib/grader";
 import { error, json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
@@ -81,12 +81,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   for (const skill of m.skills)
     if (licenses.some((l) => l.licenseId === skill && l.state === "earned") && b.status !== "failed")
       writes.push(db().update(schema.userLicenses).set({ state: "delegated" }).where(and(eq(schema.userLicenses.userId, user.id), eq(schema.userLicenses.licenseId, skill))));
-  // Approving a flawed patch schedules a delayed consequence per flaw.
-  if (r.approvedFlawed)
-    for (const flawId of r.variantFlaws) {
-      const delay = flaws.find((f) => f.id === flawId)?.defaultDelayMissions ?? 2;
-      writes.push(db().insert(C).values({ id: uuidv7(), userId: user.id, attemptId: a.id, flawId, fireAfterCompletions: completed + delay }));
-    }
+  const schedule = scheduleConsequence(user.id, a.id, r.approvedFlawed, r.variantFlaws, completed);
+  if (schedule) writes.push(schedule);
   // Fire anything due at this completion count.
   writes.push(
     db().update(C).set({ status: "fired", firedAt: now }).where(and(eq(C.userId, user.id), eq(C.status, "scheduled"), lte(C.fireAfterCompletions, completed))),

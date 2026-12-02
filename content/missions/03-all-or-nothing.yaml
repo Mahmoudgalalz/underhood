@@ -1,0 +1,104 @@
+id: m3-all-or-nothing
+district: loop
+sortOrder: 3
+skills: [event-loop-order]
+type: manual
+license: promise-combinators
+title: All or Nothing
+objective: >-
+  The ops dashboard loads four widgets at once. When one service is down, the whole dashboard
+  goes blank. Make loadDashboard show every widget that loaded, and mark the failed ones.
+acceptance:
+  - 'Every widget loads in parallel.'
+  - 'A failed widget comes back as { key, ok: false }; the others still show.'
+  - 'Widgets come back in the order of the keys.'
+hints:
+  - "Promise.all rejects the moment one promise rejects. Is there a combinator that waits for all of them, whatever happens?"
+  - "Promise.allSettled gives you { status, value } or { status, reason } for each promise, in order."
+starterFiles:
+  dashboard.ts: |
+    import { api } from "api";
+
+    export type Widget = { key: string; ok: boolean };
+
+    // Load every widget in parallel. A widget that fails shows as
+    // { key, ok: false }; the others still render.
+    export async function loadDashboard(keys: string[]): Promise<Widget[]> {
+      const results = await Promise.all(keys.map((k) => api.request(k)));
+      return results.map((r) => ({ key: r.key, ok: true }));
+    }
+solutionFiles:
+  dashboard.ts: |
+    import { api } from "api";
+
+    export type Widget = { key: string; ok: boolean };
+
+    export async function loadDashboard(keys: string[]): Promise<Widget[]> {
+      const results = await Promise.allSettled(keys.map((k) => api.request(k)));
+      return results.map((r, i) => ({ key: keys[i]!, ok: r.status === "fulfilled" }));
+    }
+tests:
+  dashboard.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { loadDashboard } from "./dashboard";
+
+    const KEYS = ["traffic", "power", "water", "trains"];
+
+    describe("loadDashboard", () => {
+      it("loads every widget", async () => {
+        api.reset();
+        const w = await loadDashboard(KEYS);
+        expect(w).toEqual(KEYS.map((key) => ({ key, ok: true })));
+      });
+
+      it("keeps the other widgets when one fails", async () => {
+        api.reset();
+        api.failOn("water");
+        const w = await loadDashboard(KEYS);
+        expect(w).toEqual([
+          { key: "traffic", ok: true },
+          { key: "power", ok: true },
+          { key: "water", ok: false },
+          { key: "trains", ok: true },
+        ]);
+      });
+
+      it("loads widgets in parallel", async () => {
+        api.reset();
+        await loadDashboard(KEYS);
+        expect(api.maxInFlight).toBe(4);
+      });
+
+      it("keeps the widget order", async () => {
+        api.reset();
+        api.setLatency({ traffic: 400, power: 100, water: 300, trains: 200 });
+        const w = await loadDashboard(KEYS);
+        expect(w.map((x) => x.key)).toEqual(KEYS);
+      });
+    });
+ownershipQuestions:
+  - id: q-others
+    kind: multiple-choice
+    prompt: "Promise.all gets four requests and the second one rejects. What happens to the other three?"
+    choices:
+      - "They're cancelled"
+      - "They keep running, but their results are thrown away"
+      - "Promise.all waits for them, then rejects"
+      - "They're retried"
+    answer: 1
+  - id: q-why
+    kind: explain
+    prompt: "Why does allSettled fit a dashboard better than all?"
+    rubric:
+      - { id: settles-all, label: "allSettled waits for every promise and never rejects", keywords: ["settle", "never reject", "every", "all finish", "waits for all", "status"] }
+      - { id: independent, label: "Widgets are independent; one failure shouldn't hide the rest", keywords: ["independent", "other widgets", "still show", "partial", "rest", "one failure"] }
+  - id: q-any
+    kind: multiple-choice
+    prompt: "Which combinator resolves with the first promise to fulfill and ignores rejections until all have failed?"
+    choices:
+      - "Promise.race"
+      - "Promise.any"
+      - "Promise.allSettled"
+      - "Promise.all"
+    answer: 1

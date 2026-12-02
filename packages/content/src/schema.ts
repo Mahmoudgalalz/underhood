@@ -12,6 +12,8 @@ export const flawSchema = z.object({
   category: flawCategory,
   title: z.string(),
   explanation: z.string(),
+  /** What production saw when this flaw fired, shown on the incident screen (no hints about where). */
+  incident: z.string().optional(),
   mutation: z.record(z.string(), z.unknown()),
   defaultDelayMissions: z.number().int().min(1).max(3),
   detectorTests: z.array(z.string()).min(1, "every flaw needs a detector test"),

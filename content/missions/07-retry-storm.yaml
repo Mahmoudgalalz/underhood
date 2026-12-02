@@ -1,0 +1,178 @@
+id: m7-retry-storm
+district: loop
+sortOrder: 7
+skills: [bounded-concurrency]
+type: outage
+title: Retry Storm
+objective: >-
+  The gate went down for a minute and every client hammered it with retries the moment it came
+  back. Make withRetry back off: up to `retries` retries, each wait doubling from `base` ms but
+  never above `cap`, with jitter so clients spread out. Wait with api.sleep(ms). Echo goes
+  offline partway through this one.
+acceptance:
+  - 'Returns as soon as a request works; rejects with the last error after `retries` retries.'
+  - 'The wait before retry n is up to min(cap, base × 2^n) ms.'
+  - "Each wait is randomized between half and all of that, so clients don't retry in sync."
+hints:
+  - "ceiling = Math.min(cap, base * 2 ** attempt). Then pick a wait between ceiling / 2 and ceiling."
+echoWhy:
+  - "exponential backoff is enough on its own. jitter is an optimization."
+starterFiles:
+  retry.ts: |
+    import { api } from "api";
+
+    // Retry a failing request with exponential backoff, a cap and
+    // jitter. Wait with api.sleep(ms).
+    export async function withRetry(key: string, retries = 4, base = 100, cap = 1000) {
+      return api.request(key);
+    }
+solutionFiles:
+  retry.ts: |
+    import { api } from "api";
+
+    export async function withRetry(key: string, retries = 4, base = 100, cap = 1000) {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await api.request(key);
+        } catch (err) {
+          if (attempt >= retries) throw err;
+          const ceiling = Math.min(cap, base * 2 ** attempt);
+          await api.sleep(ceiling / 2 + Math.random() * (ceiling / 2));
+        }
+      }
+    }
+tests:
+  retry.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { api } from "api";
+    import { withRetry } from "./retry";
+
+    const realRandom = Math.random;
+    function recordWaits() {
+      const sleep = vi.fn(api.sleep);
+      api.sleep = sleep;
+      return () => sleep.mock.calls.map((c) => c[0]);
+    }
+    async function failingRun(random: number, ...args: number[]) {
+      api.reset();
+      api.failOn("gate");
+      const waits = recordWaits();
+      Math.random = () => random;
+      try {
+        await withRetry("gate", ...args).catch(() => {});
+      } finally {
+        Math.random = realRandom;
+      }
+      return waits();
+    }
+
+    describe("withRetry", () => {
+      it("returns as soon as a request works", async () => {
+        api.reset();
+        const waits = recordWaits();
+        await expect(withRetry("gate")).resolves.toEqual({ key: "gate", ok: true });
+        expect(waits()).toEqual([]);
+      });
+
+      it("gives up after 4 retries", async () => {
+        api.reset();
+        api.failOn("gate");
+        recordWaits();
+        await expect(withRetry("gate")).rejects.toThrow("request failed: gate");
+        expect(api.calls.length).toBe(5);
+      });
+
+      it("backs off exponentially", async () => {
+        expect(await failingRun(1)).toEqual([100, 200, 400, 800]);
+      });
+
+      it("caps each wait", async () => {
+        expect(await failingRun(1, 6, 100, 1000)).toEqual([100, 200, 400, 800, 1000, 1000]);
+      });
+
+      it("adds jitter so clients retry at different times", async () => {
+        const waits = await failingRun(0);
+        expect(waits[0]).toBeLessThan(100);
+        expect(waits[0]).toBeGreaterThanOrEqual(50);
+      });
+    });
+briefRubric:
+  - { id: limit,   label: "Stops after a fixed number of retries", keywords: ["give up", "max", "limit", "retries", "stop", "at most"] }
+  - { id: backoff, label: "Waits longer each time",                keywords: ["backoff", "exponential", "double", "longer", "grow"] }
+  - { id: cap,     label: "Caps the wait",                         keywords: ["cap", "ceiling", "maximum wait", "never more than", "upper bound"] }
+  - { id: jitter,  label: "Adds jitter",                           keywords: ["jitter", "random", "spread", "desync", "not in sync"] }
+patchVariants:
+  - id: m7-low
+    tier: low
+    flaws: [retry-no-cap, no-jitter]
+    flawLines: { retry.ts: [9] }
+    echoMessage: "on it. exponential backoff, four retries, the wait doubles each time— [signal lost]"
+    files:
+      retry.ts: |
+        import { api } from "api";
+
+        export async function withRetry(key: string, retries = 4, base = 100, cap = 1000) {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return await api.request(key);
+            } catch (err) {
+              if (attempt >= retries) throw err;
+              await api.sleep(base * 2 ** attempt);
+            }
+          }
+        }
+  - id: m7-mid
+    tier: mid
+    flaws: [no-jitter]
+    flawLines: { retry.ts: [9] }
+    echoMessage: "on it. capped exponential backoff, four retries max. jitter's an optimization, we can— [signal lost]"
+    files:
+      retry.ts: |
+        import { api } from "api";
+
+        export async function withRetry(key: string, retries = 4, base = 100, cap = 1000) {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return await api.request(key);
+            } catch (err) {
+              if (attempt >= retries) throw err;
+              await api.sleep(Math.min(cap, base * 2 ** attempt));
+            }
+          }
+        }
+  - id: m7-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "on it. capped exponential backoff with jitter between half and the full ceiling, four retries— [signal lost]"
+    files:
+      retry.ts: |
+        import { api } from "api";
+
+        export async function withRetry(key: string, retries = 4, base = 100, cap = 1000) {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return await api.request(key);
+            } catch (err) {
+              if (attempt >= retries) throw err;
+              const ceiling = Math.min(cap, base * 2 ** attempt);
+              await api.sleep(ceiling / 2 + Math.random() * (ceiling / 2));
+            }
+          }
+        }
+ownershipQuestions:
+  - id: q-herd
+    kind: multiple-choice
+    prompt: "100 clients fail at the same moment and all retry after exactly 100, 200, 400 ms. What does the gate see?"
+    choices:
+      - "A smooth trickle of requests"
+      - "Spikes of 100 requests at the same instants"
+      - "Nothing, the retries cancel out"
+      - "One request every millisecond"
+    answer: 1
+  - id: q-cap
+    kind: explain
+    prompt: "Why cap the wait as well as the number of retries?"
+    rubric:
+      - { id: grows, label: "Doubling grows fast", keywords: ["grows", "exponential", "huge", "minutes", "doubles", "long"] }
+      - { id: bounded, label: "A ceiling keeps the worst-case wait reasonable", keywords: ["user", "too long", "bounded", "ceiling", "reasonable", "worst case", "maximum"] }

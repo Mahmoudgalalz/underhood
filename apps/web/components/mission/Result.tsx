@@ -94,6 +94,18 @@ export function Result({ result, manual, nextHref, retry, after }: { result: Fin
         </div>
       )}
 
+      {result.incident && (
+        <div role="alert" className="flex items-center gap-3 rounded-lg border border-status-incident bg-status-incident/8 p-4">
+          <span className="size-2.5 rounded-full bg-status-incident motion-safe:animate-[uh-dot_1.2s_ease-in-out_infinite]" aria-hidden />
+          <p className="flex-1">
+            <span className="font-semibold text-status-incident">Incident.</span> Something you approved earlier just failed in production. Trace it before your next shift.
+          </p>
+          <Link href={`/incident/${result.incident}`} className={buttonClass("danger", "sm")}>
+            Trace it
+          </Link>
+        </div>
+      )}
+
       {result.reveal && (
         <div className="rounded-lg border border-border-default bg-bg-surface p-4">
           <p className="mb-2 font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">what echo's patch carried</p>
@@ -122,7 +134,7 @@ export function Result({ result, manual, nextHref, retry, after }: { result: Fin
       )}
 
       <div className="flex flex-wrap gap-3">
-        {b.status !== "failed" && nextHref ? (
+        {b.status !== "failed" && nextHref && !result.incident ? (
           <Link href={nextHref} className={buttonClass("primary", "lg")}>
             Next mission
           </Link>

@@ -1,0 +1,11 @@
+id: sync-loop-blocking
+category: other
+title: long synchronous loop on the main thread
+explanation: >-
+  async on the function doesn't make the work asynchronous: the whole loop still runs in one
+  go, so no timer, click or paint can happen until it ends.
+incident: "The scoring screen froze for eleven seconds. Clicks queued up and all fired at once."
+mutation: { kind: replace, from: "await new Promise((r) => setTimeout(r, 0))", to: "" }
+defaultDelayMissions: 1
+detectorTests:
+  - lets timers run while it works

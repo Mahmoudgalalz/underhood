@@ -5,7 +5,7 @@ import { schema } from "@underhood/db";
 import { finish, gradeBrief, rankFor } from "@underhood/game";
 import { flaws, missionContent } from "./content";
 import { db } from "./env";
-import { uuidv7 } from "./game";
+import { scheduleConsequence, uuidv7 } from "./game";
 import type { SessionUser } from "./session";
 
 export const GUEST_COOKIE = "uh_guest";
@@ -81,6 +81,7 @@ export async function mergeGuest(user: SessionUser, guestId: string | null) {
       completedAt: now,
     }),
     db().update(schema.user).set({ xp, rank: rankFor(xp), completedCount: user.completedCount + 1 }).where(eq(schema.user.id, user.id)),
+    ...[scheduleConsequence(user.id, attemptId, r.approvedFlawed, r.variantFlaws, user.completedCount + 1)].filter((q) => q !== null),
     cleanup,
   ]);
   return { attemptId, xp: b.xp };

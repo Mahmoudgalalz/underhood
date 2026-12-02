@@ -1,0 +1,11 @@
+id: retry-no-cap
+category: other
+title: backoff without a ceiling
+explanation: >-
+  The wait doubles on every attempt with no maximum, so a few failures in, a client is waiting
+  minutes between tries and the user is long gone.
+incident: "A card reader came back online after an hour. It was still waiting to retry."
+mutation: { kind: replace, from: "Math.min(cap, base * 2 ** attempt)", to: "base * 2 ** attempt" }
+defaultDelayMissions: 1
+detectorTests:
+  - caps each wait

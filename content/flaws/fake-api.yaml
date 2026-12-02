@@ -1,0 +1,11 @@
+id: fake-api
+category: wrong-api
+title: calls an API that doesn't exist
+explanation: >-
+  Promise.delay isn't part of JavaScript (it's from the Bluebird library). The retry path
+  throws a TypeError the first time a request actually fails, which is the only time it runs.
+incident: "The status poller crashed the first time the network blinked: TypeError: Promise.delay is not a function."
+mutation: { kind: replace, from: "await api.sleep(500)", to: "await Promise.delay(500)" }
+defaultDelayMissions: 1
+detectorTests:
+  - retries once after a failure
