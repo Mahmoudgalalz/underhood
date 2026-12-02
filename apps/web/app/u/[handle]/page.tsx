@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
   if (!p) return { title: "Not on the map · Underhood" };
   const earned = p.licenses.filter((l) => l.state !== "locked").length;
   const description = `${p.rank[0]!.toUpperCase()}${p.rank.slice(1)} · ${p.xp} XP · ${earned} license${earned === 1 ? "" : "s"} on Underhood.`;
-  return { title: `${p.handle} · Underhood`, description, openGraph: { title: `${p.handle} on Underhood`, description } };
+  return { title: `${p.handle} · Underhood`, description, openGraph: { title: `${p.handle} on Underhood`, description, images: [{ url: "/og.png", width: 1200, height: 630 }] } };
 }
 
 export default async function ProfilePage({ params }: { params: Promise<{ handle: string }> }) {

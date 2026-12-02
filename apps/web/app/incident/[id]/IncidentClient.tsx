@@ -10,6 +10,7 @@ import { ReviewDiff } from "@/components/mission/ReviewDiff";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Cube } from "@/components/ui/Cube";
 import { cx } from "@/components/ui/cx";
+import { track } from "@/lib/client/analytics";
 
 type Files = Record<string, string>;
 interface Suspect {
@@ -82,6 +83,7 @@ export function IncidentClient({ id }: { id: string }) {
     try {
       const r = await api<TraceResult>(`/api/incidents/${id}/trace`, { json: { attemptId: pick, category } });
       setResult(r);
+      track("incident_traced", { correct: r.correct, patch_right: r.patchRight, category_right: r.categoryRight });
       await fetchMe(true);
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Couldn't submit the trace.");

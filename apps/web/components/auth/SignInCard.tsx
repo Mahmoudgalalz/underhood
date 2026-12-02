@@ -5,6 +5,15 @@ import { api } from "@/lib/client/api";
 import { guestId } from "@/lib/client/guest";
 import { guestSnapshotForUpload } from "@/lib/client/driver";
 import { getTurnstileToken } from "@/lib/client/turnstile";
+import { track } from "@/lib/client/analytics";
+
+/** Remember how the player chose to sign in, so /welcome can report signup_completed { method }. */
+function markMethod(method: "github" | "email") {
+  track("signup_method_chosen", { method });
+  try {
+    sessionStorage.setItem("uh.signupMethod", method);
+  } catch {}
+}
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 
@@ -43,6 +52,7 @@ export function SignInCard({
   const [resendIn, setResendIn] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), [sent]);
+  useEffect(() => track("signup_prompt_shown", { trigger: location.pathname }), []);
   useEffect(() => {
     if (!onLater) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && onLater();
@@ -59,10 +69,12 @@ export function SignInCard({
     setBusy(true);
     setErr(null);
     try {
+      markMethod("email");
       const snapshot = await guestSnapshotForUpload();
       const turnstileToken = await getTurnstileToken();
       await api("/api/signin/email", { json: { email: to, turnstileToken, callbackURL, guest: snapshot ? { guestId: guestId(), snapshot } : undefined } });
       setSent(to);
+      track("magic_link_sent");
       setResendIn(30);
     } catch (e) {
       setErr((e as Error).message);
@@ -74,6 +86,7 @@ export function SignInCard({
     setBusy(true);
     setErr(null);
     try {
+      markMethod("github");
       const snapshot = await guestSnapshotForUpload();
       if (snapshot) await api("/api/guest/import", { json: { guestId: guestId(), snapshot } });
       await authClient.signIn.social({ provider: "github", callbackURL, newUserCallbackURL: "/welcome", errorCallbackURL: "/signin?error=github" });

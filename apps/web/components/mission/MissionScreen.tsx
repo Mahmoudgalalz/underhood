@@ -19,6 +19,7 @@ import { Ownership } from "./Ownership";
 import { Result } from "./Result";
 import { ReviewDiff, type FlaggedLine } from "./ReviewDiff";
 import { Viewport } from "./Viewport";
+import { track } from "@/lib/client/analytics";
 
 const CodeEditor = dynamic(() => import("./CodeEditor").then((m) => m.CodeEditor), { ssr: false, loading: () => <Loading label="Loading the editor" /> });
 
@@ -126,6 +127,7 @@ export function MissionScreen({
       setState(s);
       setEnergyUsed(s.energyUsed);
       setPhase(s.phase);
+      if (s.phase === "brief") track("mission_started", { mission: s.mission.id, type: s.mission.type });
       if (s.brief) setBrief(s.brief);
       const work = s.patch?.files ?? s.mission.starterFiles;
       setPatch(s.patch ?? null);
@@ -173,6 +175,7 @@ export function MissionScreen({
     }
     try {
       const r = await driver.brief(brief);
+      track("phase_completed", { mission: state.mission.id, phase: "brief", score: r.briefScore });
       if (r.manual) {
         setPhase("deploy");
         setTab("code");
@@ -222,6 +225,8 @@ export function MissionScreen({
     setBusy(true);
     try {
       await driver.review({ verdict, category: verdict === "reject" ? category : undefined, lines: verdict === "reject" ? flagged : [] });
+      track("patch_verdict", { mission: state?.mission.id, verdict, category: verdict === "reject" ? category : undefined });
+      track("phase_completed", { mission: state?.mission.id, phase: "review" });
       setPhase("deploy");
       say(verdict === "approve" ? "approved. let's ship it." : "fair. it's yours to fix, then deploy.");
     } catch (e) {
@@ -248,6 +253,7 @@ export function MissionScreen({
       setEvents(out.events);
       if (out.error) setRunError(out.error);
       const r = await driver.deploy(out.results);
+      track("phase_completed", { mission: state.mission.id, phase: "deploy", tests_passed: r.testsPassed });
       toast(r.testsPassed ? "Deployed. All tests pass." : "Deployed with failing tests. The city noticed.", r.testsPassed ? "success" : "warning");
       loadQuestions(await driver.questions());
       setPhase("own");
@@ -267,6 +273,10 @@ export function MissionScreen({
     setBusy(true);
     try {
       const r = await driver.submit(answers);
+      const mission = state?.mission.id;
+      track("phase_completed", { mission, phase: "own", status: r.breakdown.status, total: r.breakdown.total });
+      if (r.licenseEarned) track("license_earned", { mission, license: r.licenseEarned });
+      if (r.incident) track("incident_fired", { mission });
       setResult(r);
       setPhase("done");
     } catch (e) {

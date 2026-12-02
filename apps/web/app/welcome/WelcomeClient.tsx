@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Check, X } from "lucide-react";
 import { api, ApiError } from "@/lib/client/api";
 import { fetchMe, useMe } from "@/lib/client/me";
+import { track } from "@/lib/client/analytics";
 import { Button } from "@/components/ui/Button";
 import { Cube } from "@/components/ui/Cube";
 import { cx } from "@/components/ui/cx";
@@ -33,6 +34,15 @@ export function WelcomeClient() {
     if (!me) return;
     if (!me.user) return router.replace("/signin?next=/welcome");
     setHandle((h) => h || prefill(me.user!.email, me.user!.handle));
+    // A new account lands here exactly once (no handle yet): that is the completed sign-up.
+    if (!me.user.handle) {
+      try {
+        if (!sessionStorage.getItem("uh.signupDone")) {
+          track("signup_completed", { method: sessionStorage.getItem("uh.signupMethod") ?? "unknown" });
+          sessionStorage.setItem("uh.signupDone", "1");
+        }
+      } catch {}
+    }
   }, [me, router]);
 
   // Live check after a 300 ms pause.
@@ -56,6 +66,7 @@ export function WelcomeClient() {
     setErr(null);
     try {
       await api("/api/me", { method: "PATCH", json: { handle, ...(ai ? { aiUsage: ai } : {}) } });
+      track("welcome_completed", { ai_usage: ai ?? "skipped" });
       await fetchMe(true);
       router.push("/city");
     } catch (x) {

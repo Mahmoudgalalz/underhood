@@ -11,6 +11,14 @@ export const metadata: Metadata = {
   description:
     "A browser game where you fix a city an AI wrote and nobody reviewed. Learn to brief, review and verify AI code, and the async fundamentals underneath it.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  openGraph: {
+    type: "website",
+    siteName: "Underhood",
+    title: "Underhood: learn to review AI code by fixing a city",
+    description: "Your AI built the city. Can you keep it running? A browser game about briefing, reviewing and verifying AI code.",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Underhood: Your AI built the city. Can you keep it running?" }],
+  },
+  twitter: { card: "summary_large_image", images: ["/og.png"] },
   robots: isProd ? { index: true, follow: true } : { index: false, follow: false },
 };
 

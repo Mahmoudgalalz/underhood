@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { identify, track } from "./analytics";
 
 export type MissionProgress = { status: "in_progress" | "passed" | "mastered" | "failed"; total: number | null; postmortem: boolean; inProgressId?: string };
 export interface Me {
@@ -28,6 +29,8 @@ export function fetchMe(fresh = false) {
     cache = api<Me>("/api/me")
       .catch(() => ({ user: null }) as Me)
       .then((m) => {
+        identify(m.user?.id ?? null);
+        if (m.merged) track("guest_merged");
         document.documentElement.dataset.motion = m.user?.settings?.reducedMotion ? "reduce" : "";
         return m;
       });

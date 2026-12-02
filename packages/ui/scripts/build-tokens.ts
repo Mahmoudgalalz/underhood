@@ -87,7 +87,9 @@ const themeLines: string[] = [];
 for (const l of resolved) {
   const [group, ...rest] = l.path.map(kebab);
   const ns = twNamespace[group!];
-  if (ns) themeLines.push(`  --${ns}-${rest.join("-")}: var(${varName(l.path)});`);
+  // Breakpoints feed media queries, where var() is not allowed: inline the literal value.
+  if (ns === "breakpoint") themeLines.push(`  --${ns}-${rest.join("-")}: ${toCss(l.value, l.type)};`);
+  else if (ns) themeLines.push(`  --${ns}-${rest.join("-")}: var(${varName(l.path)});`);
   if (group === "space") themeLines.push(`  --spacing-${rest.join("-")}: var(${varName(l.path)});`);
   if ((group === "text" || group === "type") && (rest.at(-1) === "size" || rest.at(-1) === "font-size")) {
     const name = rest.slice(0, -1).join("-");
