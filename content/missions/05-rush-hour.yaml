@@ -1,0 +1,112 @@
+id: m5-rush-hour
+district: loop
+sortOrder: 5
+skills: [promise-combinators]
+type: manual
+license: bounded-concurrency
+title: Rush Hour
+objective: >-
+  Fifty trucks need to clear the gate, and the gate takes three at a time. runAll sends every
+  job at once and jams it. Run the jobs with at most `limit` in flight, keep all lanes busy,
+  and return the results in the order of the keys.
+acceptance:
+  - 'Every job runs once.'
+  - 'Never more than `limit` (default 3) jobs in flight, and the lanes stay full.'
+  - 'Results come back in the order of the keys.'
+hints:
+  - "Start `limit` workers. Each one takes the next job off a shared index until none are left."
+  - "Write each result into its slot (results[i]) so the order doesn't depend on which job finishes first."
+starterFiles:
+  gate.ts: |
+    import { api } from "api";
+
+    // Run every job through the gate, at most `limit` at a time.
+    // Return the results in the order of the keys.
+    export async function runAll(keys: string[], limit = 3) {
+      return Promise.all(keys.map((k) => api.request(k)));
+    }
+solutionFiles:
+  gate.ts: |
+    import { api } from "api";
+
+    export async function runAll(keys: string[], limit = 3) {
+      const results: { key: string; ok: boolean }[] = new Array(keys.length);
+      let next = 0;
+      async function lane() {
+        while (next < keys.length) {
+          const i = next++;
+          results[i] = await api.request(keys[i]!);
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(limit, keys.length) }, lane));
+      return results;
+    }
+tests:
+  gate.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { runAll } from "./gate";
+
+    const trucks = (n: number) => Array.from({ length: n }, (_, i) => `truck-${i}`);
+
+    describe("runAll", () => {
+      it("runs every job", async () => {
+        api.reset();
+        api.setLatency(100);
+        const r = await runAll(trucks(50));
+        expect(r).toHaveLength(50);
+        expect(api.calls.length).toBe(50);
+      });
+
+      it("never runs more than 3 at once", async () => {
+        api.reset();
+        api.setLatency(100);
+        await runAll(trucks(50));
+        expect(api.maxInFlight).toBeLessThanOrEqual(3);
+      });
+
+      it("keeps all three lanes busy", async () => {
+        api.reset();
+        api.setLatency(100);
+        await runAll(trucks(12));
+        expect(api.maxInFlight).toBe(3);
+      });
+
+      it("returns results in the order of the keys", async () => {
+        api.reset();
+        const keys = trucks(9);
+        api.setLatency(Object.fromEntries(keys.map((k, i) => [k, ((i * 7) % 5) * 100 + 50])));
+        const r = await runAll(keys);
+        expect(r.map((x) => x.key)).toEqual(keys);
+      });
+
+      it("handles fewer jobs than the limit", async () => {
+        api.reset();
+        await expect(runAll(["solo"])).resolves.toEqual([{ key: "solo", ok: true }]);
+      });
+    });
+ownershipQuestions:
+  - id: q-rounds
+    kind: multiple-choice
+    prompt: "50 jobs of equal length with a limit of 3. How many 'rounds' of the gate does that take?"
+    choices:
+      - "3"
+      - "16"
+      - "17"
+      - "50"
+    answer: 2
+  - id: q-why
+    kind: explain
+    prompt: "Why not just Promise.all the 50 requests?"
+    rubric:
+      - { id: flood, label: "All 50 start at once and overwhelm the service", keywords: ["all at once", "50", "flood", "overwhelm", "rate limit", "jam", "at the same time"] }
+      - { id: bound, label: "A limit keeps load steady", keywords: ["limit", "at most", "bounded", "pool", "lanes", "workers", "three"] }
+  - id: q-lock
+    kind: multiple-choice
+    prompt: "In the lane loop, why is `const i = next++` safe without a lock?"
+    choices:
+      - "next++ is atomic in every language"
+      - "JavaScript runs one piece of code at a time, and nothing can interrupt between the read and the increment"
+      - "Promise.all runs the lanes one after another"
+      - "It isn't safe"
+    answer: 1

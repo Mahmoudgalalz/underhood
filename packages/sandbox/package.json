@@ -1,0 +1,27 @@
+{
+  "name": "@underhood/sandbox",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/core.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "tsx --test --test-timeout=10000 test/runner.test.ts && tsx test/content-check.ts && tsx test/browser.ts",
+    "check:content": "tsx test/content-check.ts"
+  },
+  "dependencies": {
+    "@underhood/sim": "workspace:*",
+    "sucrase": "^3.35.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@underhood/content": "workspace:*",
+    "esbuild": "^0.25.0",
+    "playwright": "1.63.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}

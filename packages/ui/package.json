@@ -1,0 +1,17 @@
+{
+  "name": "@underhood/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens": "./generated/tokens.ts",
+    "./tokens.css": "./generated/tokens.css",
+    "./theme.css": "./generated/theme.css"
+  },
+  "scripts": {
+    "tokens": "tsx scripts/build-tokens.ts",
+    "build": "tsx scripts/build-tokens.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": { "tsx": "^4.20.0", "typescript": "^5.9.3", "@types/node": "^22.15.0" }
+}

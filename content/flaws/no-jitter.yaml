@@ -1,0 +1,11 @@
+id: no-jitter
+category: other
+title: backoff without jitter
+explanation: >-
+  Every client waits exactly the same time, so clients that failed together retry together,
+  in waves that knock the recovering server down again.
+incident: "The gate came back up and went straight down again: every client retried in the same millisecond."
+mutation: { kind: replace, from: "ceiling / 2 + Math.random() * (ceiling / 2)", to: "ceiling" }
+defaultDelayMissions: 1
+detectorTests:
+  - adds jitter so clients retry at different times

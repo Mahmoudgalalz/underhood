@@ -1,0 +1,181 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { api, ApiError } from "@/lib/client/api";
+import { signOut } from "@/lib/client/auth";
+import { fetchMe, useMe, type Me } from "@/lib/client/me";
+import { TopBar } from "@/components/shell/TopBar";
+import { Button } from "@/components/ui/Button";
+import { Cube } from "@/components/ui/Cube";
+import { Modal } from "@/components/ui/Modal";
+import { useToast } from "@/components/ui/Toast";
+import { cx } from "@/components/ui/cx";
+
+type Settings = NonNullable<Me["user"]>["settings"];
+
+export function SettingsClient() {
+  const { me, reload } = useMe();
+  const router = useRouter();
+  const toast = useToast();
+  const [handle, setHandle] = useState("");
+  const [del, setDel] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  useEffect(() => {
+    if (me && !me.user) router.replace("/signin?next=/settings");
+    if (me?.user) setHandle(me.user.handle ?? "");
+  }, [me, router]);
+  if (!me?.user)
+    return (
+      <div className="flex min-h-dvh items-center justify-center">
+        <Cube size={48} pulse label="Loading" />
+      </div>
+    );
+  const u = me.user;
+  const s: Settings = u.settings ?? {};
+
+  const save = async (patch: object, msg = "Saved.") => {
+    try {
+      await api("/api/me", { method: "PATCH", json: patch });
+      await reload();
+      toast(msg, "success");
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn't save that.", "incident");
+    }
+  };
+  const setting = (k: keyof Settings, v: boolean | number) => {
+    if (k === "reducedMotion") document.documentElement.dataset.motion = v ? "reduce" : "";
+    void save({ settings: { [k]: v } });
+  };
+
+  return (
+    <div className="min-h-dvh">
+      <TopBar me={me} />
+      <main className="mx-auto max-w-[640px] space-y-8 px-6 py-10">
+        <h1 className="font-display text-display-sm font-semibold">Settings</h1>
+
+        <Section title="Account">
+          <p className="text-small text-text-secondary">
+            Signed in as <span className="font-mono text-text-primary">{u.email}</span>
+          </p>
+          <form
+            className="flex items-end gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save({ handle }, "Handle updated.");
+            }}
+          >
+            <label className="flex-1">
+              <span className="mb-1 block text-small font-semibold">Handle</span>
+              <input
+                value={handle}
+                onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 20))}
+                className="h-10 w-full rounded-md border border-border-strong bg-bg-base px-3 font-mono"
+              />
+            </label>
+            <Button type="submit" variant="secondary" disabled={handle === u.handle || handle.length < 3}>
+              Save
+            </Button>
+          </form>
+        </Section>
+
+        <Section title="Play">
+          <Toggle label="Reduce motion" hint="Cuts instead of camera moves; no pulsing lights." on={!!s.reducedMotion} onChange={(v) => setting("reducedMotion", v)} />
+          <Toggle label="Sound" hint="Three short sounds: patch approved, test pass, incident." on={!!s.sound} onChange={(v) => setting("sound", v)} />
+          <label className="flex items-center justify-between gap-4">
+            <span>
+              <span className="block font-semibold">Echo text speed</span>
+              <span className="text-small text-text-secondary">How fast Echo types.</span>
+            </span>
+            <select
+              value={s.echoSpeed ?? 1}
+              onChange={(e) => setting("echoSpeed", Number(e.target.value))}
+              className="h-10 rounded-md border border-border-strong bg-bg-base px-3"
+            >
+              {[0.5, 1, 2, 3].map((v) => (
+                <option key={v} value={v}>
+                  {v}×
+                </option>
+              ))}
+            </select>
+          </label>
+        </Section>
+
+        <Section title="Sessions">
+          <div className="flex gap-3">
+            <Button variant="secondary" onClick={() => void signOut()}>
+              Sign out
+            </Button>
+            <Button variant="secondary" onClick={() => void signOut(true)}>
+              Sign out everywhere
+            </Button>
+          </div>
+        </Section>
+
+        <Section title="Danger zone">
+          <p className="text-small text-text-secondary">Deleting your account removes your attempts, XP, licenses and profile for good.</p>
+          <Button variant="danger" onClick={() => setDel(true)}>
+            Delete account
+          </Button>
+        </Section>
+      </main>
+      <Modal open={del} onClose={() => setDel(false)} label="Delete account">
+        <form
+          className="w-[440px] space-y-4 rounded-lg border border-status-incident bg-bg-raised p-8"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              await api("/api/me", { method: "DELETE", json: { confirm } });
+              await fetchMe(true);
+              window.location.href = "/";
+            } catch (x) {
+              toast(x instanceof ApiError ? x.message : "Couldn't delete the account.", "incident");
+            }
+          }}
+        >
+          <h2 className="font-display text-heading font-semibold">Delete your account?</h2>
+          <p className="text-small text-text-secondary">
+            Type <span className="font-mono text-text-primary">{u.handle ?? "delete"}</span> to confirm. This can&apos;t be undone.
+          </p>
+          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoFocus aria-label="Confirmation" className="h-10 w-full rounded-md border border-border-strong bg-bg-base px-3 font-mono" />
+          <div className="flex justify-end gap-3">
+            <Button variant="ghost" onClick={() => setDel(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" disabled={confirm !== (u.handle ?? "delete")}>
+              Delete for good
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4 rounded-lg border border-border-default bg-bg-surface p-6">
+      <h2 className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Toggle({ label, hint, on, onChange }: { label: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span>
+        <span className="block font-semibold">{label}</span>
+        <span className="text-small text-text-secondary">{hint}</span>
+      </span>
+      <button
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        onClick={() => onChange(!on)}
+        className={cx("relative h-6 w-11 rounded-full border transition-colors", on ? "border-brand-amber bg-brand-amber" : "border-border-strong bg-bg-base")}
+      >
+        <span className={cx("absolute top-0.5 size-4 rounded-full transition-[left]", on ? "left-[22px] bg-text-on-amber" : "left-0.5 bg-text-secondary")} />
+      </button>
+    </div>
+  );
+}

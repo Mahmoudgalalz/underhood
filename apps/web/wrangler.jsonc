@@ -1,0 +1,69 @@
+{
+  // Underhood on Cloudflare Workers (Free plan).
+  //   top level        -> local dev (`pnpm dev`, `pnpm preview`)
+  //   env.staging      -> https://underhood-dev.kroking.dev   (`pnpm deploy:staging`)
+  //   env.production   -> https://underhood.kroking.dev       (`pnpm deploy:production`)
+  // D1 ids are filled in by `pnpm cf:setup` (scripts/cf-setup.sh). Bindings are not inherited by
+  // environments, so each env repeats them.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "underhood-local",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "underhood-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../packages/db/migrations" }
+  ],
+  // No AI binding locally: Workers AI always calls Cloudflare, so local grading uses the keyword
+  // fallback and `pnpm dev` works without a Cloudflare login.
+  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+  "vars": {
+    "APP_ENV": "local",
+    "APP_URL": "http://localhost:3000",
+    "AI_GATEWAY_ID": "underhood",
+    "EMAIL_FROM": "Underhood <no-reply@kroking.dev>",
+    // Cloudflare's public Turnstile test key (always passes). Real keys go in staging/production.
+    "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    "NEXT_PUBLIC_POSTHOG_KEY": ""
+  },
+
+  "env": {
+    "staging": {
+      "name": "underhood-staging",
+      "routes": [{ "pattern": "underhood-dev.kroking.dev", "custom_domain": true }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "underhood-staging", "database_id": "REPLACE_WITH_STAGING_D1_ID", "migrations_dir": "../../packages/db/migrations" }
+      ],
+      "ai": { "binding": "AI" },
+      "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "2001", "simple": { "limit": 60, "period": 60 } }],
+      "vars": {
+        "APP_ENV": "staging",
+        "APP_URL": "https://underhood-dev.kroking.dev",
+        "AI_GATEWAY_ID": "underhood",
+        "EMAIL_FROM": "Underhood <no-reply@kroking.dev>",
+        "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+        "NEXT_PUBLIC_POSTHOG_KEY": ""
+      }
+    },
+    "production": {
+      "name": "underhood",
+      "routes": [{ "pattern": "underhood.kroking.dev", "custom_domain": true }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "underhood-production", "database_id": "REPLACE_WITH_PRODUCTION_D1_ID", "migrations_dir": "../../packages/db/migrations" }
+      ],
+      "ai": { "binding": "AI" },
+      "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "3001", "simple": { "limit": 60, "period": 60 } }],
+      "vars": {
+        "APP_ENV": "production",
+        "APP_URL": "https://underhood.kroking.dev",
+        "AI_GATEWAY_ID": "underhood",
+        "EMAIL_FROM": "Underhood <no-reply@kroking.dev>",
+        "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "REPLACE_WITH_TURNSTILE_SITE_KEY",
+        "NEXT_PUBLIC_POSTHOG_KEY": ""
+      }
+    }
+  }
+}

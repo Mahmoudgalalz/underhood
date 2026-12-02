@@ -1,0 +1,30 @@
+{
+  "name": "underhood",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "turbo run dev --filter=@underhood/web",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint && node scripts/check-hex.mjs",
+    "test": "turbo run test",
+    "tokens": "pnpm --filter @underhood/ui tokens",
+    "content": "pnpm --filter @underhood/content build",
+    "db:generate": "pnpm --filter @underhood/db generate",
+    "db:migrate:local": "pnpm --filter @underhood/web exec wrangler d1 migrations apply DB --local",
+    "preview": "pnpm --filter @underhood/web preview",
+    "cf:setup": "bash scripts/cf-setup.sh",
+    "secrets:staging": "bash scripts/cf-secrets.sh staging",
+    "secrets:production": "bash scripts/cf-secrets.sh production",
+    "deploy:staging": "bash scripts/deploy.sh staging",
+    "deploy:production": "bash scripts/deploy.sh production",
+    "check:size": "node scripts/check-size.mjs"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.13",
+    "typescript": "^5.9.3",
+    "tsx": "^4.20.0",
+    "@types/node": "^22.15.0"
+  }
+}

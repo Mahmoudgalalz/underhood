@@ -1,0 +1,11 @@
+districts:
+  - { id: core,   name: The Core,   sortOrder: 0, isOpen: false, subject: "Memory, references and the cost of a copy." }
+  - { id: loop,   name: The Loop,   sortOrder: 1, isOpen: true,  subject: "Async and the event loop in JavaScript and TypeScript." }
+  - { id: harbor, name: The Harbor, sortOrder: 2, isOpen: false, subject: "HTTP, servers and what happens on the wire." }
+  - { id: vault,  name: The Vault,  sortOrder: 3, isOpen: false, subject: "Data, transactions and consistency." }
+  - { id: gate,   name: The Gate,   sortOrder: 4, isOpen: false, subject: "Auth, input and trust boundaries." }
+  - { id: grid,   name: The Grid,   sortOrder: 5, isOpen: false, subject: "Rendering, state and the browser." }
+licenses:
+  - { id: event-loop-order,     name: Event loop order,     district: loop, proofMission: m1-order-of-things }
+  - { id: promise-combinators,  name: Promise combinators,  district: loop, proofMission: m3-all-or-nothing }
+  - { id: bounded-concurrency,  name: Bounded concurrency,  district: loop, proofMission: m5-rush-hour }

@@ -1,0 +1,11 @@
+id: missing-await
+category: missing-await
+title: promise used before it settles
+explanation: >-
+  The call returns a promise, not the value. Without await the code moves on
+  and renders before the data has arrived.
+incident: 'The badge office printed a stack of cards that say "[object Promise]".'
+mutation: { kind: remove, text: "await " }
+defaultDelayMissions: 2
+detectorTests:
+  - renders the profile name, not a pending promise

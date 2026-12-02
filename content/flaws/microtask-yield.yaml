@@ -1,0 +1,11 @@
+id: microtask-yield
+category: other
+title: yields with a microtask
+explanation: >-
+  await Promise.resolve() only queues a microtask, and microtasks drain before any timer or
+  event gets a turn. To let the loop breathe, yield with a macrotask such as setTimeout.
+incident: "The progress bar never moved. The batch finished, then the page caught up all at once."
+mutation: { kind: replace, from: "setTimeout(r, 0)", to: "Promise.resolve()" }
+defaultDelayMissions: 1
+detectorTests:
+  - lets timers run while it works

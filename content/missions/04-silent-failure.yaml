@@ -1,0 +1,175 @@
+id: m4-silent-failure
+district: loop
+sortOrder: 4
+skills: [promise-combinators]
+type: hunt
+title: The Silent Failure
+objective: >-
+  The status poller gives up on the first network blip. Make fetchReport retry once: if the
+  request fails, wait 500 ms with api.sleep(500), try again, and if that fails too, reject
+  with the error so the caller knows.
+acceptance:
+  - 'A request that works returns the report.'
+  - 'After one failure it waits with api.sleep(500), then tries once more.'
+  - 'If both attempts fail, fetchReport rejects with the error.'
+hints:
+  - "Echo is very sure about one line. Check that it's real JavaScript before you trust it."
+  - "A catch that returns null turns a failure into a success. Who finds out?"
+echoWhy:
+  - "Promise.delay is built in since ES2021. it's the standard way to pause."
+  - "returning null on the second failure keeps the poller alive. that's resilience."
+starterFiles:
+  report.ts: |
+    import { api } from "api";
+
+    // Fetch a status report. If the request fails, wait 500 ms
+    // (api.sleep) and try once more. If that fails too, reject.
+    export async function fetchReport(key: string) {
+      return api.request(key);
+    }
+solutionFiles:
+  report.ts: |
+    import { api } from "api";
+
+    export async function fetchReport(key: string) {
+      try {
+        return await api.request(key);
+      } catch {
+        await api.sleep(500);
+        return api.request(key);
+      }
+    }
+tests:
+  report.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { api } from "api";
+    import { fetchReport } from "./report";
+
+    // Fail the first `times` requests, then behave.
+    function flaky(times: number) {
+      let n = 0;
+      const real = api.request;
+      const spy = vi.fn(async (k: string) => {
+        n++;
+        if (n <= times) throw new Error("request failed: " + k);
+        return real(k);
+      });
+      api.request = spy;
+      return spy;
+    }
+
+    describe("fetchReport", () => {
+      it("returns the report when the request works", async () => {
+        api.reset();
+        await expect(fetchReport("status")).resolves.toEqual({ key: "status", ok: true });
+      });
+
+      it("retries once after a failure", async () => {
+        api.reset();
+        const spy = flaky(1);
+        await expect(fetchReport("status")).resolves.toEqual({ key: "status", ok: true });
+        expect(spy).toHaveBeenCalledTimes(2);
+      });
+
+      it("waits before retrying", async () => {
+        api.reset();
+        flaky(1);
+        const sleep = vi.fn(api.sleep);
+        api.sleep = sleep;
+        await fetchReport("status").catch(() => {});
+        expect(sleep).toHaveBeenCalledTimes(1);
+      });
+
+      it("rejects when both attempts fail", async () => {
+        api.reset();
+        api.failOn("status");
+        await expect(fetchReport("status")).rejects.toThrow("request failed: status");
+      });
+    });
+briefRubric:
+  - { id: retry-once, label: "Retries exactly once",                  keywords: ["retry", "once", "second attempt", "try again", "one more"] }
+  - { id: wait,       label: "Waits 500 ms between attempts",          keywords: ["wait", "500", "sleep", "pause", "delay"] }
+  - { id: reject,     label: "Rejects when both attempts fail",        keywords: ["reject", "throw", "fail", "error", "caller knows"] }
+  - { id: real-api,   label: "Uses the documented api.sleep",          keywords: ["api.sleep", "documented", "real api", "existing", "docs"] }
+patchVariants:
+  - id: m4-low
+    tier: low
+    flaws: [fake-api, swallowed-error]
+    flawLines: { report.ts: [7, 10, 11] }
+    echoMessage: "done. one retry with Promise.delay(500), and the second failure returns null so the poller never crashes. ship it?"
+    files:
+      report.ts: |
+        import { api } from "api";
+
+        export async function fetchReport(key: string) {
+          try {
+            return await api.request(key);
+          } catch {
+            await Promise.delay(500);
+            try {
+              return await api.request(key);
+            } catch {
+              return null;
+            }
+          }
+        }
+  - id: m4-mid
+    tier: mid
+    flaws: [fake-api]
+    flawLines: { report.ts: [7, 8] }
+    echoMessage: "done. Promise.delay(500) between attempts, then one retry. it's the standard way to pause. ship it?"
+    files:
+      report.ts: |
+        import { api } from "api";
+
+        export async function fetchReport(key: string) {
+          try {
+            return await api.request(key);
+          } catch {
+            // Promise.delay is the standard way to pause between attempts.
+            await Promise.delay(500);
+            return api.request(key);
+          }
+        }
+  - id: m4-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. one retry after api.sleep(500); a second failure rejects so the caller hears about it."
+    files:
+      report.ts: |
+        import { api } from "api";
+
+        export async function fetchReport(key: string) {
+          try {
+            return await api.request(key);
+          } catch {
+            await api.sleep(500);
+            return api.request(key);
+          }
+        }
+ownershipQuestions:
+  - id: q-delay
+    kind: multiple-choice
+    prompt: "What does `await Promise.delay(500)` do in a browser?"
+    choices:
+      - "Waits 500 ms"
+      - "Throws TypeError: Promise.delay is not a function"
+      - "Resolves immediately"
+      - "Waits 500 seconds"
+    answer: 1
+  - id: q-verify
+    kind: explain
+    prompt: "How could you have caught Echo's claim before shipping?"
+    rubric:
+      - { id: docs, label: "Check the claim against docs or the spec", keywords: ["docs", "mdn", "spec", "documentation", "reference", "look it up"] }
+      - { id: run, label: "Exercise the failure path, not just the happy path", keywords: ["test", "run", "failure path", "make it fail", "try it", "console"] }
+  - id: q-null
+    kind: multiple-choice
+    prompt: "In the low-tier patch, the second failure returns null. What does the caller see?"
+    choices:
+      - "A rejected promise"
+      - "A resolved null, as if nothing went wrong"
+      - "An uncaught exception"
+      - "The first error"
+    answer: 1

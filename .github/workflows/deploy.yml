@@ -1,0 +1,26 @@
+# Optional: deploy from GitHub instead of your machine. Needs repo secret CLOUDFLARE_API_TOKEN
+# (template "Edit Cloudflare Workers" + D1 Edit) and CLOUDFLARE_ACCOUNT_ID.
+#   push to main -> staging;  "Run workflow" -> pick staging or production
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      env: { type: choice, options: [staging, production], default: staging }
+concurrency: deploy-${{ inputs.env || 'staging' }}
+jobs:
+  deploy:
+    if: ${{ vars.CF_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.env || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: bash scripts/deploy.sh ${{ inputs.env || 'staging' }} --yes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

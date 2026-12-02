@@ -1,0 +1,12 @@
+id: rmw-race
+category: race-condition
+title: read-modify-write without a lock
+explanation: >-
+  Two charges both read the balance before either writes it back, so the second write
+  overwrites the first and one charge disappears.
+incident: "Finance found charges that never left anyone's balance. Two at a time, every time."
+mutation: { kind: replace, from: "queue the read and write per account", to: "read and write directly" }
+defaultDelayMissions: 2
+detectorTests:
+  - counts two charges that arrive together
+  - handles ten charges at once
