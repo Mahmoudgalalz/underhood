@@ -1,6 +1,7 @@
 id: m2-forgotten-await
 district: loop
 sortOrder: 2
+skills: [event-loop-order]
 type: assisted
 title: Forgotten Await
 objective: >-
@@ -10,6 +11,12 @@ acceptance:
   - shipAll resolves only after every package is delivered.
   - It returns the ids in the order they were passed in.
   - A failed delivery makes shipAll reject.
+hints:
+  - "forEach doesn't wait for the promises its callback returns. What does map give you instead?"
+  - "Promise.all rejects as soon as one promise rejects. That's what you want here."
+echoWhy:
+  - "the callback is async, so each package awaits its truck. that's the fix."
+  - "the order's preserved because forEach walks the array in order."
 starterFiles:
   shipping.ts: |
     import { api } from "api";
@@ -74,6 +81,7 @@ patchVariants:
   - id: m2-low
     tier: low
     flaws: [async-foreach, swallowed-error]
+    flawLines: { shipping.ts: [5, 9, 10] }
     echoMessage: "done. made the loop async so each package awaits its truck. ship it?"
     files:
       shipping.ts: |
@@ -94,6 +102,7 @@ patchVariants:
   - id: m2-mid
     tier: mid
     flaws: [async-foreach]
+    flawLines: { shipping.ts: [4, 5] }
     echoMessage: "done. every delivery is awaited now and order is preserved. ship it?"
     files:
       shipping.ts: |
@@ -108,6 +117,7 @@ patchVariants:
   - id: m2-high
     tier: high
     flaws: []
+    flawLines: {}
     echoMessage: "done. all deliveries run in parallel; shipAll resolves once they land, in input order."
     files:
       shipping.ts: |

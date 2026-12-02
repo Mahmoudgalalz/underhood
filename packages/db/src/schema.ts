@@ -27,6 +27,9 @@ export const user = sqliteTable(
     completedCount: integer("completed_count").notNull().default(0),
     aiUsage: text("ai_usage", { enum: ["daily", "sometimes", "rarely"] }),
     settings: text("settings", { mode: "json" }).$type<{ reducedMotion?: boolean; sound?: boolean; echoSpeed?: number }>(),
+    // Workers AI grading cap (60/user/day): the day (YYYYMMDD) and the count used that day.
+    aiDay: integer("ai_day").notNull().default(0),
+    aiCalls: integer("ai_calls").notNull().default(0),
   },
   (t) => [uniqueIndex("user_handle_idx").on(t.handle)],
 );
@@ -99,10 +102,15 @@ export const attempts = sqliteTable(
     totalScore: integer("total_score"),
     status: text("status", { enum: ["in_progress", "passed", "mastered", "failed"] }).notNull().default("in_progress"),
     postmortem: integer("postmortem", { mode: "boolean" }).notNull().default(false),
+    testResults: text("test_results", { mode: "json" }).$type<{ name: string; status: "pass" | "fail" }[]>(),
+    answers: text("answers", { mode: "json" }).$type<unknown[]>(),
+    breakdown: text("breakdown", { mode: "json" }).$type<Record<string, unknown>>(),
+    /** "guest" when merged from a guest snapshot. */
+    source: text("source", { enum: ["api", "guest"] }).notNull().default("api"),
     createdAt: ts("created_at").notNull().default(now),
     completedAt: ts("completed_at"),
   },
-  (t) => [index("attempts_user_mission_idx").on(t.userId, t.missionId)],
+  (t) => [index("attempts_user_mission_idx").on(t.userId, t.missionId), index("attempts_user_completed_idx").on(t.userId, t.completedAt)],
 );
 
 export const userLicenses = sqliteTable(
@@ -134,6 +142,8 @@ export const consequences = sqliteTable(
 export const guestImports = sqliteTable("guest_imports", {
   guestId: text("guest_id").primaryKey(),
   userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  /** Set for the email flow, so the link can be opened on another device and still merge. */
+  email: text("email"),
   snapshot: text("snapshot", { mode: "json" }).notNull(),
   createdAt: ts("created_at").notNull().default(now),
 });
@@ -142,3 +152,13 @@ export const waitlist = sqliteTable("waitlist", {
   email: text("email").primaryKey(),
   createdAt: ts("created_at").notNull().default(now),
 });
+
+/** Hour-window limits for magic links (3 per email, 10 per IP). The Rate Limiting binding only does 10/60 s windows. */
+export const authRate = sqliteTable(
+  "auth_rate",
+  {
+    key: text("key").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("auth_rate_key_idx").on(t.key, t.createdAt)],
+);

@@ -57,6 +57,12 @@
     "data": {
       "cyan": {
         "$value": "#4CC9F0"
+      },
+      "cyan-light": {
+        "$value": "#A6E8FA"
+      },
+      "cyan-dark": {
+        "$value": "#2C9DC4"
       }
     },
     "status": {

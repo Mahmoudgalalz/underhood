@@ -24,6 +24,7 @@
     "APP_ENV": "local",
     "APP_URL": "http://localhost:3000",
     "AI_GATEWAY_ID": "underhood",
+    "EMAIL_FROM": "Underhood <no-reply@kroking.dev>",
     // Cloudflare's public Turnstile test key (always passes). Real keys go in staging/production.
     "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
     "NEXT_PUBLIC_POSTHOG_KEY": ""
@@ -42,6 +43,7 @@
         "APP_ENV": "staging",
         "APP_URL": "https://underhood-dev.kroking.dev",
         "AI_GATEWAY_ID": "underhood",
+        "EMAIL_FROM": "Underhood <no-reply@kroking.dev>",
         "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
         "NEXT_PUBLIC_POSTHOG_KEY": ""
       }
@@ -58,6 +60,7 @@
         "APP_ENV": "production",
         "APP_URL": "https://underhood.kroking.dev",
         "AI_GATEWAY_ID": "underhood",
+        "EMAIL_FROM": "Underhood <no-reply@kroking.dev>",
         "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "REPLACE_WITH_TURNSTILE_SITE_KEY",
         "NEXT_PUBLIC_POSTHOG_KEY": ""
       }

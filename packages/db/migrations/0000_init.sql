@@ -33,12 +33,23 @@ CREATE TABLE `attempts` (
 	`total_score` integer,
 	`status` text DEFAULT 'in_progress' NOT NULL,
 	`postmortem` integer DEFAULT false NOT NULL,
+	`test_results` text,
+	`answers` text,
+	`breakdown` text,
+	`source` text DEFAULT 'api' NOT NULL,
 	`created_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
 	`completed_at` integer,
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
 CREATE INDEX `attempts_user_mission_idx` ON `attempts` (`user_id`,`mission_id`);--> statement-breakpoint
+CREATE INDEX `attempts_user_completed_idx` ON `attempts` (`user_id`,`completed_at`);--> statement-breakpoint
+CREATE TABLE `auth_rate` (
+	`key` text NOT NULL,
+	`created_at` integer NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX `auth_rate_key_idx` ON `auth_rate` (`key`,`created_at`);--> statement-breakpoint
 CREATE TABLE `consequences` (
 	`id` text PRIMARY KEY NOT NULL,
 	`user_id` text NOT NULL,
@@ -56,6 +67,7 @@ CREATE INDEX `consequences_user_status_idx` ON `consequences` (`user_id`,`status
 CREATE TABLE `guest_imports` (
 	`guest_id` text PRIMARY KEY NOT NULL,
 	`user_id` text,
+	`email` text,
 	`snapshot` text NOT NULL,
 	`created_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
@@ -88,7 +100,9 @@ CREATE TABLE `user` (
 	`rank` text DEFAULT 'intern' NOT NULL,
 	`completed_count` integer DEFAULT 0 NOT NULL,
 	`ai_usage` text,
-	`settings` text
+	`settings` text,
+	`ai_day` integer DEFAULT 0 NOT NULL,
+	`ai_calls` integer DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `user_email_unique` ON `user` (`email`);--> statement-breakpoint

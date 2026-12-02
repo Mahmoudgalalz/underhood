@@ -34,13 +34,26 @@ export const missionSchema = z
     objective: z.string(),
     acceptance: z.array(z.string()).min(1),
     license: z.string().optional(),
+    /** Licensed skills this mission exercises (delegation and license loss apply to these). */
+    skills: z.array(z.string()).default([]),
     starterFiles: files,
     solutionFiles: files,
     tests: files,
     briefRubric: z.array(rubricItem).default([]),
+    hints: z.array(z.string()).default([]),
+    /** Echo's (overconfident) answers to "Ask why" on a line. */
+    echoWhy: z.array(z.string()).default([]),
     // SPEC-GAP: variants store the full patched files instead of a diff; the client computes the diff.
     patchVariants: z
-      .array(z.object({ id: z.string(), tier: z.enum(["low", "mid", "high"]), flaws: z.array(z.string()), echoMessage: z.string(), files }))
+      .array(z.object({
+          id: z.string(),
+          tier: z.enum(["low", "mid", "high"]),
+          flaws: z.array(z.string()),
+          /** Lines (1-based, in the patched file) where the flaw lives; flagging any of them earns the line points. */
+          flawLines: z.record(z.string(), z.array(z.number().int().positive())).default({}),
+          echoMessage: z.string(),
+          files,
+        }))
       .default([]),
     ownershipQuestions: z.array(question).min(2).max(3),
   })

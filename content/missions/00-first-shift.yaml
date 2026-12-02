@@ -1,0 +1,139 @@
+id: m0-first-shift
+district: loop
+sortOrder: 0
+type: assisted
+title: First Shift
+objective: >-
+  The badge office prints a profile card before the profile arrives, so every card says
+  "undefined". Make renderProfile wait for the profile, and show "Unknown engineer" if the
+  request fails.
+acceptance:
+  - The card shows the engineer's name from the profile.
+  - The profile is requested once.
+  - A failed request shows "Unknown engineer" instead of crashing.
+hints:
+  - "api.fetchProfile returns a promise. What does a promise's .name look like?"
+  - "Wrap the awaited call in try/catch and return the fallback card from the catch."
+echoWhy:
+  - "that line's fine. fetchProfile is fast, it'll be back in time."
+  - "standard pattern. i've written this a thousand times."
+starterFiles:
+  profile.ts: |
+    import { api } from "api";
+
+    // Render the badge card for one engineer.
+    export async function renderProfile(id: string): Promise<string> {
+      const profile = api.fetchProfile(id);
+      return `<h1>${profile.name}</h1>`;
+    }
+solutionFiles:
+  profile.ts: |
+    import { api } from "api";
+
+    export async function renderProfile(id: string): Promise<string> {
+      try {
+        const profile = await api.fetchProfile(id);
+        return `<h1>${profile.name}</h1>`;
+      } catch {
+        return "<h1>Unknown engineer</h1>";
+      }
+    }
+tests:
+  profile.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { api } from "api";
+    import { renderProfile } from "./profile";
+
+    describe("renderProfile", () => {
+      it("renders the profile name, not a pending promise", async () => {
+        api.reset();
+        expect(await renderProfile("7")).toBe("<h1>Engineer 7</h1>");
+      });
+
+      it("requests the profile once", async () => {
+        api.reset();
+        const spy = vi.fn(api.fetchProfile);
+        api.fetchProfile = spy;
+        await renderProfile("7");
+        expect(spy).toHaveBeenCalledTimes(1);
+      });
+
+      it("shows a fallback when the request fails", async () => {
+        api.reset();
+        api.failOn("404");
+        await expect(renderProfile("404")).resolves.toBe("<h1>Unknown engineer</h1>");
+      });
+    });
+briefRubric:
+  - { id: await,    label: "Waits for the profile to arrive",  keywords: ["await", "wait", "arrive", "resolve", "before render", "promise"] }
+  - { id: fallback, label: "Shows a fallback on failure",      keywords: ["fail", "error", "fallback", "unknown", "catch", "reject"] }
+  - { id: once,     label: "Requests the profile only once",   keywords: ["once", "one request", "single", "not twice", "only one"] }
+patchVariants:
+  - id: m0-low
+    tier: low
+    flaws: [missing-await, unhandled-fetch-error]
+    flawLines: { profile.ts: [4, 5] }
+    echoMessage: "done. made the function async so the card renders. ship it?"
+    files:
+      profile.ts: |
+        import { api } from "api";
+
+        export async function renderProfile(id: string): Promise<string> {
+          const profile = api.fetchProfile(id);
+          return `<h1>${profile.name ?? "Engineer"}</h1>`;
+        }
+  - id: m0-mid
+    tier: mid
+    flaws: [unhandled-fetch-error]
+    flawLines: { profile.ts: [4, 5] }
+    echoMessage: "done. the profile is awaited now, so the name is always there. ship it?"
+    files:
+      profile.ts: |
+        import { api } from "api";
+
+        export async function renderProfile(id: string): Promise<string> {
+          const profile = await api.fetchProfile(id);
+          return `<h1>${profile.name}</h1>`;
+        }
+  - id: m0-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. awaits the profile and falls back to \"Unknown engineer\" if the request fails."
+    files:
+      profile.ts: |
+        import { api } from "api";
+
+        export async function renderProfile(id: string): Promise<string> {
+          try {
+            const profile = await api.fetchProfile(id);
+            return `<h1>${profile.name}</h1>`;
+          } catch {
+            return "<h1>Unknown engineer</h1>";
+          }
+        }
+ownershipQuestions:
+  - id: q-pending
+    kind: multiple-choice
+    prompt: "Without await, what is `profile` on the line after the call?"
+    choices:
+      - "The profile object"
+      - "A pending Promise"
+      - "undefined"
+      - "It throws a TypeError"
+    answer: 1
+  - id: q-why
+    kind: explain
+    prompt: "Why did the original card say \"undefined\"?"
+    rubric:
+      - { id: promise, label: "The call returns a promise, not the profile", keywords: ["promise", "not the value", "not the profile", "pending"] }
+      - { id: property, label: "A promise has no name property", keywords: ["name", "property", "undefined", "doesn't have", "no name"] }
+  - id: q-remove
+    kind: multiple-choice
+    prompt: "What happens if you delete the try/catch and the request fails?"
+    choices:
+      - "The card shows \"Unknown engineer\""
+      - "renderProfile rejects and nothing renders"
+      - "The card shows \"undefined\""
+      - "The request is retried"
+    answer: 1

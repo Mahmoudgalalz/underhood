@@ -1,0 +1,100 @@
+id: m1-order-of-things
+district: loop
+sortOrder: 1
+type: manual
+title: The Order of Things
+license: event-loop-order
+objective: >-
+  The shift board logs steps in the wrong order. Echo is locked for this one. Schedule each step
+  with the right tool so the board reads: lights on, badge in, check queue, open gates, first truck.
+acceptance:
+  - 'Only "lights on" is logged synchronously.'
+  - '"badge in" and "check queue" run as microtasks, before any timer.'
+  - '"open gates" runs on a timer, and "first truck" arrives after the gates open.'
+hints:
+  - "Microtasks (queueMicrotask, Promise.then) all run before the next timer callback."
+  - "To make something happen after the gates open, schedule it from inside the gates callback."
+echoWhy: []
+starterFiles:
+  shift.ts: |
+    // Log the shift steps in this order:
+    // lights on, badge in, check queue, open gates, first truck
+    export function startShift(log: (step: string) => void): void {
+      setTimeout(() => log("open gates"), 0);
+      log("lights on");
+      setTimeout(() => log("check queue"), 0);
+      log("badge in");
+      setTimeout(() => log("first truck"), 0);
+    }
+solutionFiles:
+  shift.ts: |
+    export function startShift(log: (step: string) => void): void {
+      log("lights on");
+      queueMicrotask(() => log("badge in"));
+      Promise.resolve().then(() => log("check queue"));
+      setTimeout(() => {
+        log("open gates");
+        setTimeout(() => log("first truck"), 0);
+      }, 0);
+    }
+tests:
+  shift.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { startShift } from "./shift";
+
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    function run() {
+      const steps: string[] = [];
+      startShift((s) => steps.push(s));
+      return steps;
+    }
+
+    describe("startShift", () => {
+      it("logs only lights on synchronously", () => {
+        expect(run()).toEqual(["lights on"]);
+      });
+
+      it("runs microtasks before timers", async () => {
+        const steps = run();
+        await settle();
+        expect(steps.slice(0, 4)).toEqual(["lights on", "badge in", "check queue", "open gates"]);
+      });
+
+      it("first truck arrives after the gates open", async () => {
+        const steps = run();
+        await settle();
+        expect(steps.indexOf("first truck")).toBe(steps.indexOf("open gates") + 1);
+      });
+
+      it("logs every step exactly once", async () => {
+        const steps = run();
+        await settle();
+        expect(steps.length).toBe(5);
+      });
+    });
+ownershipQuestions:
+  - id: q-order
+    kind: predict-order
+    prompt: "Put the logs in the order they print."
+    code: |
+      setTimeout(() => console.log("A"), 0);
+      Promise.resolve().then(() => console.log("B"));
+      console.log("C");
+      queueMicrotask(() => console.log("D"));
+    options: ["A", "B", "C", "D"]
+    answer: ["C", "B", "D", "A"]
+  - id: q-mc
+    kind: multiple-choice
+    prompt: "A microtask keeps queueing another microtask forever. What happens to a pending setTimeout?"
+    choices:
+      - "It runs after the next microtask"
+      - "It never runs: the microtask queue never empties"
+      - "It runs after 4 ms anyway"
+      - "The browser runs them in parallel"
+    answer: 1
+  - id: q-why
+    kind: explain
+    prompt: "Why does \"check queue\" (a .then) print before \"open gates\" (a 0 ms timer)?"
+    rubric:
+      - { id: micro-first, label: "Microtasks run before the next macrotask", keywords: ["microtask", "before", "first", "drain", "empties"] }
+      - { id: timer-macro, label: "setTimeout queues a macrotask even at 0 ms", keywords: ["macrotask", "task queue", "timer", "0 ms", "next tick", "event loop"] }

@@ -9,6 +9,7 @@ interface CloudflareEnv {
   AI_GATEWAY_ID: string;
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: string;
   NEXT_PUBLIC_POSTHOG_KEY: string;
+  EMAIL_FROM: string;
   // secrets (wrangler secret put / .dev.vars)
   BETTER_AUTH_SECRET?: string;
   GITHUB_CLIENT_ID?: string;

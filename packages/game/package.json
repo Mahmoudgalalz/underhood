@@ -1,0 +1,9 @@
+{
+  "name": "@underhood/game",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json", "test": "tsx --test test/*.test.ts" },
+  "dependencies": { "@underhood/content": "workspace:*" },
+  "devDependencies": { "typescript": "^5.9.3", "tsx": "^4.20.0", "@types/node": "^22.15.0" }
+}
