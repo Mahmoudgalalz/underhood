@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { districts, missions } from "@underhood/content";
+import { MissionClient } from "./MissionClient";
+
+export const dynamicParams = false;
+export function generateStaticParams() {
+  return missions.filter((m) => m.sortOrder > 0).map((m) => ({ id: m.id }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const m = missions.find((x) => x.id === id);
+  return { title: m ? `${m.title} · Underhood` : "Underhood" };
+}
+
+export default async function MissionPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const m = missions.find((x) => x.id === id);
+  if (!m) notFound();
+  const next = missions.find((x) => x.district === m.district && x.sortOrder === m.sortOrder + 1);
+  const district = districts.find((d) => d.id === m.district)?.name ?? "The Loop";
+  return <MissionClient id={m.id} district={district} nextHref={next ? `/mission/${next.id}` : "/city/loop"} />;
+}

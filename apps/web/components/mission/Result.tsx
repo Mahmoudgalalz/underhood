@@ -54,8 +54,20 @@ export function Result({ result, manual, nextHref, retry, after }: { result: Fin
   const stamp = b.status === "mastered" ? "Mastered" : b.status === "passed" ? "Passed" : "Incident";
   return (
     <div className="space-y-6">
-      <div className="relative rounded-lg border border-border-default bg-bg-raised p-6">
-        <h2 className="mb-4 font-display text-heading font-semibold">Shift report</h2>
+      <div className="rounded-lg border border-border-default bg-bg-raised p-6">
+        <div className="mb-4 flex min-h-[48px] items-center justify-between gap-4">
+          <h2 className="font-display text-heading font-semibold">Shift report</h2>
+          {step > rows.length && (
+            <span
+              className={cx(
+                "-rotate-[4deg] rounded-md border-2 px-3 py-1 font-display text-display-sm font-semibold motion-safe:animate-[uh-in_320ms_var(--ease-ui)]",
+                b.status === "failed" ? "border-status-incident text-status-incident" : "border-brand-amber text-brand-amber",
+              )}
+            >
+              {stamp}
+            </span>
+          )}
+        </div>
         <dl className="space-y-2">
           {rows.map((r, i) => (
             <Row key={r.key} label={r.label} value={(b[r.key] as number | null) ?? 0} max={r.max} start={step > i} />
@@ -68,16 +80,6 @@ export function Result({ result, manual, nextHref, retry, after }: { result: Fin
             </dd>
           </div>
         </dl>
-        {step > rows.length && (
-          <span
-            className={cx(
-              "absolute top-6 right-6 -rotate-[4deg] rounded-md border-2 px-3 py-1 font-display text-display-sm font-semibold motion-safe:animate-[uh-in_320ms_var(--ease-ui)]",
-              b.status === "failed" ? "border-status-incident text-status-incident" : "border-brand-amber text-brand-amber",
-            )}
-          >
-            {stamp}
-          </span>
-        )}
         {step > rows.length && (
           <p className="mt-4 font-mono text-small text-brand-amber">
             +{result.breakdown.xpGain ?? b.xp} XP{b.energyLeft ? ` (includes ${Math.round(b.energyLeft * 0.2)} for unused echo energy)` : ""}
@@ -111,8 +113,9 @@ export function Result({ result, manual, nextHref, retry, after }: { result: Fin
           )}
           {result.reveal.review && (
             <p className="mt-3 text-small text-text-secondary">
-              Your review: verdict {result.reveal.review.verdictCorrect ? "right" : "wrong"} · category {result.reveal.review.categoryCorrect ? "right" : "wrong"} · line{" "}
-              {result.reveal.review.lineCorrect ? "right" : "missed"}.
+              {result.reveal.flaws.length
+                ? `Your review: verdict ${result.reveal.review.verdictCorrect ? "right" : "wrong"} · category ${result.reveal.review.categoryCorrect ? "right" : "wrong"} · line ${result.reveal.review.lineCorrect ? "right" : "missed"}.`
+                : `Your review: ${result.reveal.review.verdictCorrect ? "approved, correctly" : "rejected a clean patch"}.`}
             </p>
           )}
         </div>
