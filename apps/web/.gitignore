@@ -1,0 +1,5 @@
+app/icon.svg
+app/favicon.ico
+app/apple-icon.png
+public/icons/
+cloudflare-env.generated.d.ts

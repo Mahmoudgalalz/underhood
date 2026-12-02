@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@import "@underhood/ui/tokens.css";
+@import "@underhood/ui/theme.css";
+/* Self-hosted fonts (served as static assets, no third-party request). Family names match the tokens. */
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/space-grotesk/latin-600.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+
+@source "../../../packages/ui/src";
+
+@layer base {
+  html { background: var(--uh-color-bg-base); color: var(--uh-color-text-primary); color-scheme: dark; }
+  body { font-family: var(--uh-font-body); font-size: var(--uh-text-body-size); line-height: var(--uh-text-body-line); -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--uh-color-brand-amber); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}

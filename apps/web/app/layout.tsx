@@ -1,0 +1,31 @@
+import type { Metadata, Viewport } from "next";
+import { PUBLIC_APP_ENV } from "@/lib/env";
+import { tokens } from "@underhood/ui/tokens";
+import "./globals.css";
+
+const isProd = PUBLIC_APP_ENV === "production";
+
+export const metadata: Metadata = {
+  title: "Underhood: learn to review AI code by fixing a city",
+  description:
+    "A browser game where you fix a city an AI wrote and nobody reviewed. Learn to brief, review and verify AI code, and the async fundamentals underneath it.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  robots: isProd ? { index: true, follow: true } : { index: false, follow: false },
+};
+
+export const viewport: Viewport = { themeColor: tokens.color.bg.base, colorScheme: "dark" };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body className="min-h-dvh bg-bg-base text-text-primary">
+        {PUBLIC_APP_ENV === "staging" && (
+          <div className="fixed bottom-3 left-3 z-[var(--uh-z-toast)] rounded-sm border border-status-warning px-2 py-1 font-mono text-small text-status-warning">
+            staging
+          </div>
+        )}
+        {children}
+      </body>
+    </html>
+  );
+}

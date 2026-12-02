@@ -1,0 +1,9 @@
+{
+  "name": "@underhood/sandbox",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "@underhood/sim": "workspace:*" },
+  "devDependencies": { "typescript": "^5.9.3" }
+}

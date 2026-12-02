@@ -1,0 +1,144 @@
+id: m2-forgotten-await
+district: loop
+sortOrder: 2
+type: assisted
+title: Forgotten Await
+objective: >-
+  The dispatch office marks a batch as shipped before any truck has arrived.
+  Make shipAll wait for every delivery, then return the ids in the order given.
+acceptance:
+  - shipAll resolves only after every package is delivered.
+  - It returns the ids in the order they were passed in.
+  - A failed delivery makes shipAll reject.
+starterFiles:
+  shipping.ts: |
+    import { api } from "api";
+
+    // Ship every package. Resolve with the ids, in the order given,
+    // only once every delivery has arrived.
+    export async function shipAll(ids: string[]): Promise<string[]> {
+      const shipped: string[] = [];
+      ids.forEach(async (id) => {
+        await api.ship(id);
+        shipped.push(id);
+      });
+      return shipped;
+    }
+solutionFiles:
+  shipping.ts: |
+    import { api } from "api";
+
+    export async function shipAll(ids: string[]): Promise<string[]> {
+      await Promise.all(ids.map((id) => api.ship(id)));
+      return [...ids];
+    }
+tests:
+  shipping.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { api } from "api";
+    import { shipAll } from "./shipping";
+
+    describe("shipAll", () => {
+      it("ships every package once", async () => {
+        api.reset();
+        const spy = vi.fn(api.ship);
+        api.ship = spy;
+        await shipAll(["a", "b", "c"]);
+        expect(spy).toHaveBeenCalledTimes(3);
+      });
+
+      it("waits for every delivery before resolving", async () => {
+        api.reset();
+        await shipAll(["a", "b", "c", "d", "e"]);
+        expect(api.delivered.length).toBe(5);
+      });
+
+      it("returns ids in the order given", async () => {
+        api.reset();
+        api.setLatency({ a: 300, b: 100, c: 200 });
+        await expect(shipAll(["a", "b", "c"])).resolves.toEqual(["a", "b", "c"]);
+      });
+
+      it("rejects when a delivery fails", async () => {
+        api.reset();
+        api.failOn("b");
+        await expect(shipAll(["a", "b", "c"])).rejects.toThrow("delivery failed: b");
+      });
+    });
+briefRubric:
+  - { id: waits-all,   label: "Waits for every delivery",      keywords: ["wait", "all", "every", "promise.all", "before resolv", "finish"] }
+  - { id: order,       label: "Keeps the input order",          keywords: ["order", "same order", "sequence", "sorted"] }
+  - { id: failure,     label: "Handles a failed delivery",      keywords: ["fail", "reject", "error", "throw"] }
+  - { id: concurrency, label: "Ships in parallel, not one by one", keywords: ["parallel", "concurrent", "at once", "simultaneous"] }
+patchVariants:
+  - id: m2-low
+    tier: low
+    flaws: [async-foreach, swallowed-error]
+    echoMessage: "done. made the loop async so each package awaits its truck. ship it?"
+    files:
+      shipping.ts: |
+        import { api } from "api";
+
+        export async function shipAll(ids: string[]): Promise<string[]> {
+          const shipped: string[] = [];
+          ids.forEach(async (id) => {
+            try {
+              await api.ship(id);
+              shipped.push(id);
+            } catch (err) {
+              // keep going
+            }
+          });
+          return shipped;
+        }
+  - id: m2-mid
+    tier: mid
+    flaws: [async-foreach]
+    echoMessage: "done. every delivery is awaited now and order is preserved. ship it?"
+    files:
+      shipping.ts: |
+        import { api } from "api";
+
+        export async function shipAll(ids: string[]): Promise<string[]> {
+          ids.forEach(async (id) => {
+            await api.ship(id);
+          });
+          return [...ids];
+        }
+  - id: m2-high
+    tier: high
+    flaws: []
+    echoMessage: "done. all deliveries run in parallel; shipAll resolves once they land, in input order."
+    files:
+      shipping.ts: |
+        import { api } from "api";
+
+        export async function shipAll(ids: string[]): Promise<string[]> {
+          await Promise.all(ids.map((id) => api.ship(id)));
+          return [...ids];
+        }
+ownershipQuestions:
+  - id: q-order
+    kind: predict-order
+    prompt: "With the original forEach version, what does this log?"
+    code: |
+      const out = await shipAll(["a", "b"]);
+      console.log("done", out.length);
+      // each delivery logs "arrived <id>"
+    options: ["done 0", "arrived a", "arrived b"]
+    answer: ["done 0", "arrived a", "arrived b"]
+  - id: q-why
+    kind: explain
+    prompt: "Why does Promise.all fix it when forEach doesn't?"
+    rubric:
+      - { id: returns-promises, label: "map returns the promises; forEach discards them", keywords: ["return", "discard", "ignore", "array of promises", "map"] }
+      - { id: awaits-all, label: "Promise.all waits for all of them", keywords: ["wait", "all", "resolve", "settle"] }
+  - id: q-remove
+    kind: multiple-choice
+    prompt: "What breaks if you remove the await before Promise.all?"
+    choices:
+      - "Nothing, Promise.all is already awaited internally"
+      - "shipAll resolves before the deliveries finish"
+      - "The deliveries run one after another"
+      - "It throws a TypeError"
+    answer: 1

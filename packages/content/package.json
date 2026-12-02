@@ -1,0 +1,17 @@
+{
+  "name": "@underhood/content",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./generated/public.ts",
+    "./server": "./generated/server.ts",
+    "./schema": "./src/schema.ts"
+  },
+  "scripts": {
+    "build": "tsx scripts/compile.ts",
+    "check": "tsx scripts/compile.ts --check",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": { "zod": "^4.6.7" },
+  "devDependencies": { "yaml": "^2.9.1", "tsx": "^4.20.0", "typescript": "^5.9.3", "@types/node": "^22.15.0" }
+}

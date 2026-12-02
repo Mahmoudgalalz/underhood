@@ -1,0 +1,10 @@
+id: swallowed-error
+category: unhandled-rejection
+title: rejection caught and dropped
+explanation: >-
+  The catch block discards the error, so a failed delivery looks like a success
+  and nobody upstream can react to it.
+mutation: { kind: replace, from: "throw err", to: "/* ignore */" }
+defaultDelayMissions: 2
+detectorTests:
+  - rejects when a delivery fails
