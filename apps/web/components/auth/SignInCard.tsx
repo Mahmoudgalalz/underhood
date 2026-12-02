@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { createAuthClient } from "better-auth/react";
+import { authClient } from "@/lib/client/auth";
 import { api } from "@/lib/client/api";
 import { guestId } from "@/lib/client/guest";
 import { guestSnapshotForUpload } from "@/lib/client/driver";
@@ -8,7 +8,6 @@ import { getTurnstileToken } from "@/lib/client/turnstile";
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 
-export const authClient = createAuthClient();
 
 function GitHubMark() {
   return (

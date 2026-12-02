@@ -9,6 +9,7 @@ import { GUEST_COOKIE, mergeGuest } from "@/lib/guest";
 import { handleProblem } from "@/lib/handles";
 import { error, json } from "@/lib/http";
 import { getUser, requireUser } from "@/lib/session";
+import { purgeProfile } from "@/lib/profile";
 
 export const dynamic = "force-dynamic";
 
@@ -60,5 +61,28 @@ export async function PATCH(req: Request) {
       ...(settings ? { settings: { ...(user.settings ?? {}), ...settings } } : {}),
     })
     .where(eq(schema.user.id, user.id));
+  await purgeProfile(user.handle);
+  return json({ ok: true });
+}
+
+/** Delete account: hard delete of every row that belongs to the user, after a typed confirmation. */
+export async function DELETE(req: Request) {
+  const user = await requireUser(req);
+  if (user instanceof Response) return user;
+  const body = z.object({ confirm: z.string() }).safeParse(await req.json().catch(() => null));
+  if (!body.success || body.data.confirm !== (user.handle ?? "delete")) return error(400, "confirm", "Type your handle to confirm.");
+  const d = db();
+  await d.batch([
+    d.delete(schema.consequences).where(eq(schema.consequences.userId, user.id)),
+    d.delete(schema.attempts).where(eq(schema.attempts.userId, user.id)),
+    d.delete(schema.userLicenses).where(eq(schema.userLicenses.userId, user.id)),
+    d.delete(schema.guestImports).where(eq(schema.guestImports.userId, user.id)),
+    d.delete(schema.session).where(eq(schema.session.userId, user.id)),
+    d.delete(schema.account).where(eq(schema.account.userId, user.id)),
+    d.delete(schema.user).where(eq(schema.user.id, user.id)),
+  ]);
+  await purgeProfile(user.handle);
+  const jar = await cookies();
+  for (const c of jar.getAll()) if (c.name.includes("uh.session")) jar.delete(c.name);
   return json({ ok: true });
 }

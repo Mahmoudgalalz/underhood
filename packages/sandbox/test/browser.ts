@@ -48,6 +48,13 @@ const elapsed = Date.now() - t0;
 check(elapsed < 2000 * (m2.patchVariants.length + 1), `mission 2 runs: ${elapsed} ms total, ${Math.round(elapsed / (m2.patchVariants.length + 1))} ms per run`);
 check(sol.events.length > 0 && sol.events.every((e: any) => ["stack", "micro", "macro"].includes(e.queue)), `trace events streamed (${sol.events.length})`);
 
+// Every mission's reference solution passes in a real browser (catches browser-only quirks).
+for (const m of missionContent) {
+  const out = await run({ files: m.solutionFiles, tests: m.tests });
+  const bad = out.results.filter((r: any) => r.status !== "pass");
+  check(out.results.length > 0 && bad.length === 0, `${m.id} solution passes in Chromium${bad.length ? `: ${bad.map((r: any) => `${r.name} (${r.error})`).join("; ")}` : ""}`);
+}
+
 const net = await run({ files: { "m.ts": "export function main() { console.log(typeof fetch, typeof XMLHttpRequest, typeof WebSocket, typeof indexedDB); }" }, entry: "m.ts" });
 check(net.logs[0] === "undefined undefined undefined undefined", `network and storage removed: ${net.logs[0]}`);
 

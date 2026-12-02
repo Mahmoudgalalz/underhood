@@ -43,7 +43,7 @@ export async function POST(req: Request) {
       ? [db().insert(schema.guestImports).values({ guestId: guest.guestId, email, snapshot: guest.snapshot }).onConflictDoUpdate({ target: schema.guestImports.guestId, set: { email, snapshot: guest.snapshot } })]
       : []),
   ]);
-  await getAuth().api.signInMagicLink({
+  await getAuth(new URL(req.url).origin).api.signInMagicLink({
     body: { email, callbackURL: `/auth/verify?next=${encodeURIComponent(callbackURL)}`, newUserCallbackURL: "/welcome", errorCallbackURL: "/auth/verify?error=expired" },
     headers: req.headers,
   });

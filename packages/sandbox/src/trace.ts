@@ -35,12 +35,14 @@ export function installTrace(g: any, opts: { onOverflow?: () => void } = {}): { 
   let seq = 0;
   let nextId = 0;
   const newId = (p: string) => `${p}${++nextId}`;
+  // Browsers throw "Illegal invocation" when these run with any `this` but the global: bind them.
+  const saved = { setTimeout: g.setTimeout, clearTimeout: g.clearTimeout, setInterval: g.setInterval, clearInterval: g.clearInterval, queueMicrotask: g.queueMicrotask };
   const orig = {
-    setTimeout: g.setTimeout,
-    clearTimeout: g.clearTimeout,
-    setInterval: g.setInterval,
-    clearInterval: g.clearInterval,
-    queueMicrotask: g.queueMicrotask,
+    setTimeout: g.setTimeout.bind(g),
+    clearTimeout: g.clearTimeout.bind(g),
+    setInterval: g.setInterval.bind(g),
+    clearInterval: g.clearInterval.bind(g),
+    queueMicrotask: g.queueMicrotask.bind(g),
     Promise: g.Promise,
     log: g.console?.log,
     error: g.console?.error,
@@ -51,7 +53,7 @@ export function installTrace(g: any, opts: { onOverflow?: () => void } = {}): { 
     events: [],
     logs: [],
     overflowed: false,
-    raw: { setTimeout: orig.setTimeout.bind(g), clearTimeout: orig.clearTimeout.bind(g) },
+    raw: { setTimeout: orig.setTimeout, clearTimeout: orig.clearTimeout },
     emit(type, queue, id, label, parentId) {
       if (tracer.overflowed) return;
       if (tracer.events.length >= MAX_EVENTS) {
@@ -160,11 +162,7 @@ export function installTrace(g: any, opts: { onOverflow?: () => void } = {}): { 
 
   const uninstall = () => {
     Object.assign(g, {
-      setTimeout: orig.setTimeout,
-      clearTimeout: orig.clearTimeout,
-      setInterval: orig.setInterval,
-      clearInterval: orig.clearInterval,
-      queueMicrotask: orig.queueMicrotask,
+      ...saved,
       Promise: orig.Promise,
     });
     if (g.console) Object.assign(g.console, { log: orig.log, error: orig.error, warn: orig.warn });

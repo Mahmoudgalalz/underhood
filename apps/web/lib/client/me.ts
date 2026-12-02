@@ -1,0 +1,52 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "./api";
+
+export type MissionProgress = { status: "in_progress" | "passed" | "mastered" | "failed"; total: number | null; postmortem: boolean; inProgressId?: string };
+export interface Me {
+  user: {
+    id: string;
+    handle: string | null;
+    email: string;
+    image: string | null;
+    xp: number;
+    rank: string;
+    aiUsage: string | null;
+    settings: { reducedMotion?: boolean; sound?: boolean; echoSpeed?: number };
+  } | null;
+  nextRank?: { rank: string; xp: number } | null;
+  licenses?: { id: string; state: "earned" | "delegated" }[];
+  progress?: Record<string, MissionProgress>;
+  incidents?: { id: string; attemptId: string; missionId: string; firedAt: string | null }[];
+  merged?: boolean;
+}
+
+let cache: Promise<Me> | null = null;
+/** One /api/me per page load, shared by every component that asks. */
+export function fetchMe(fresh = false) {
+  if (!cache || fresh)
+    cache = api<Me>("/api/me")
+      .catch(() => ({ user: null }) as Me)
+      .then((m) => {
+        document.documentElement.dataset.motion = m.user?.settings?.reducedMotion ? "reduce" : "";
+        return m;
+      });
+  return cache;
+}
+
+export function useMe() {
+  const [me, setMe] = useState<Me | null>(null);
+  const reload = useCallback(() => fetchMe(true).then(setMe), []);
+  useEffect(() => {
+    let live = true;
+    fetchMe().then((m) => live && setMe(m));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return { me, loading: me === null, reload };
+}
+
+/** Settings or the OS say no motion: cuts instead of camera moves. */
+export const prefersReducedMotion = () =>
+  document.documentElement.dataset.motion === "reduce" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;

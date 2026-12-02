@@ -5,7 +5,7 @@ import { MissionClient } from "./MissionClient";
 
 export const dynamicParams = false;
 export function generateStaticParams() {
-  return missions.filter((m) => m.sortOrder > 0).map((m) => ({ id: m.id }));
+  return missions.map((m) => ({ id: m.id }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {

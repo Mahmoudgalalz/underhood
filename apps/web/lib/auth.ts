@@ -11,12 +11,13 @@ import { magicLinkEmail, sendEmail } from "./email";
  * magic link (15 min, single use) and GitHub. Sessions: 30-day rolling, 5-minute signed cookie
  * cache so most requests never read the session from D1.
  */
-export function getAuth() {
+/** `origin` (local only) lets `next dev` on :3000 and `wrangler dev` on :8787 both work. */
+export function getAuth(origin?: string) {
   const env = cf();
   const github = env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET;
   return betterAuth({
     appName: "Underhood",
-    baseURL: env.APP_URL,
+    baseURL: env.APP_ENV === "local" && origin ? origin : env.APP_URL,
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(db(), {
       provider: "sqlite",

@@ -9,7 +9,7 @@ export type SessionUser = typeof schema.user.$inferSelect;
 
 /** Session from the cookie (cached cookie first), then the full user row. */
 export async function getUser(req: Request): Promise<SessionUser | null> {
-  const session = await getAuth().api.getSession({ headers: req.headers });
+  const session = await getAuth(new URL(req.url).origin).api.getSession({ headers: req.headers });
   if (!session) return null;
   const row = await db().query.user.findFirst({ where: eq(schema.user.id, session.user.id) });
   return row ?? null;

@@ -8,6 +8,7 @@ import { inPhase, licensesOf, ownAttempt, uuidv7 } from "@/lib/game";
 import { aiGrader, aiUsageUpdate } from "@/lib/grader";
 import { error, json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
+import { purgeProfile } from "@/lib/profile";
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +95,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   await db().batch(writes as [any, ...any[]]);
 
   const fired = await db().select({ id: C.id }).from(C).where(and(eq(C.userId, user.id), eq(C.status, "fired"), eq(C.firedAt, now)));
+  await purgeProfile(user.handle);
   return json({
     breakdown: { ...b, xpGain },
     ownership: r.ownership,

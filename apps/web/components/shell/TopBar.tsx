@@ -1,0 +1,91 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { LogOut, Settings, User } from "lucide-react";
+import { RANKS } from "@underhood/game";
+import type { Me } from "@/lib/client/me";
+import { signOut } from "@/lib/client/auth";
+import { buttonClass } from "../ui/Button";
+import { RankChip, XPBar } from "../ui/Game";
+import { LicenseGlyph } from "../game/LicenseBadge";
+import { Wordmark } from "./Wordmark";
+
+/** 56 px, signed-in, outside missions: wordmark, rank, XP to next rank, licenses, avatar menu. */
+export function TopBar({ me }: { me: Me | null }) {
+  const u = me?.user;
+  return (
+    <header className="sticky top-0 z-[var(--uh-z-overlay)] flex h-14 items-center justify-between border-b border-border-default bg-bg-base/90 px-6 backdrop-blur">
+      <Wordmark href={u ? "/city" : "/"} />
+      {u ? (
+        <div className="flex items-center gap-5">
+          <RankChip rank={u.rank} />
+          <XpReadout xp={u.xp} next={me?.nextRank ?? null} rank={u.rank} />
+          <span className="flex items-center gap-1.5 text-small text-text-secondary" aria-label={`${me?.licenses?.length ?? 0} licenses`}>
+            <LicenseGlyph /> {me?.licenses?.length ?? 0}
+          </span>
+          <AvatarMenu handle={u.handle} image={u.image} />
+        </div>
+      ) : me ? (
+        <Link href="/signin" className={buttonClass("secondary", "sm")}>
+          Sign in
+        </Link>
+      ) : null}
+    </header>
+  );
+}
+
+function XpReadout({ xp, next, rank }: { xp: number; next: { rank: string; xp: number } | null; rank: string }) {
+  const floor = RANKS.find((r) => r.rank === rank)?.xp ?? 0;
+  return (
+    <div className="flex items-center gap-3">
+      <XPBar value={next ? xp - floor : 1} max={next ? next.xp - floor : 1} />
+      <span className="text-small text-text-secondary tabular-nums">{next ? `${xp} / ${next.xp} XP` : `${xp} XP`}</span>
+    </div>
+  );
+}
+
+function AvatarMenu({ handle, image }: { handle: string | null; image: string | null }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  const item = "flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-small hover:bg-bg-surface";
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        className="flex size-8 items-center justify-center overflow-hidden rounded-full border border-border-strong bg-bg-raised"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Account menu"
+        onClick={() => setOpen((o) => !o)}
+      >
+        {image ? <img src={image} alt="" className="size-full object-cover" /> : <span className="font-mono text-small uppercase">{handle?.[0] ?? "?"}</span>}
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 mt-2 w-48 rounded-md border border-border-default bg-bg-raised p-1 shadow-lg motion-safe:animate-[uh-in_150ms_var(--ease-ui)]">
+          {handle && (
+            <Link role="menuitem" href={`/u/${handle}`} className={item}>
+              <User size={16} /> Profile
+            </Link>
+          )}
+          <Link role="menuitem" href="/settings" className={item}>
+            <Settings size={16} /> Settings
+          </Link>
+          <button role="menuitem" className={item} onClick={() => void signOut()}>
+            <LogOut size={16} /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
