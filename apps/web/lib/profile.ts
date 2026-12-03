@@ -1,7 +1,8 @@
 import "server-only";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { schema } from "@underhood/db";
-import { licenses, missions } from "@underhood/content";
+import { districts, licenses, missions } from "@underhood/content";
+import { levelInfo, type LevelInfo } from "@underhood/game";
 import { getMission } from "./content";
 import { db } from "./env";
 
@@ -14,6 +15,10 @@ export interface Profile {
   licenses: { id: string; name: string; state: "locked" | "earned" | "delegated" }[];
   missions: { id: string; title: string; status: "passed" | "mastered" | "failed" | null; postmortem: boolean }[];
   reviews: { total: number; correct: number };
+  level: LevelInfo;
+  /** Earned badges, oldest first. */
+  badges: { id: string; earnedAt: string }[];
+  certificates: { id: string; districtId: string; districtName: string; scoreBand: "pass" | "merit" | "distinction"; issuedAt: string; revoked: boolean }[];
 }
 
 /** One D1 read per cache miss, cached at the edge for 5 minutes with the Cache API. */
@@ -31,12 +36,17 @@ async function load(handle: string): Promise<Profile | null> {
   const d = db();
   const u = await d.query.user.findFirst({ where: eq(schema.user.handle, handle), columns: { id: true, handle: true, image: true, rank: true, xp: true, createdAt: true } });
   if (!u) return null;
-  const [rows, lic] = await Promise.all([
+  const [rows, lic, badgeRows, certs] = await Promise.all([
     d
       .select({ missionId: schema.attempts.missionId, status: schema.attempts.status, postmortem: schema.attempts.postmortem, verdict: schema.attempts.verdict, variant: schema.attempts.patchVariantId })
       .from(schema.attempts)
       .where(and(eq(schema.attempts.userId, u.id), isNotNull(schema.attempts.completedAt))),
     d.select().from(schema.userLicenses).where(eq(schema.userLicenses.userId, u.id)),
+    d.select({ id: schema.userBadges.badgeId, earnedAt: schema.userBadges.earnedAt }).from(schema.userBadges).where(eq(schema.userBadges.userId, u.id)),
+    d
+      .select({ id: schema.certificates.id, districtId: schema.certificates.districtId, scoreBand: schema.certificates.scoreBand, issuedAt: schema.certificates.issuedAt, revokedAt: schema.certificates.revokedAt })
+      .from(schema.certificates)
+      .where(eq(schema.certificates.userId, u.id)),
   ]);
   const rank = { mastered: 3, passed: 2, failed: 1, in_progress: 0 } as const;
   const best = new Map<string, { status: "passed" | "mastered" | "failed"; postmortem: boolean }>();
@@ -63,6 +73,16 @@ async function load(handle: string): Promise<Profile | null> {
     licenses: licenses.map((l) => ({ id: l.id, name: l.name, state: owned.get(l.id) ?? "locked" })),
     missions: [...missions].sort((a, b) => a.sortOrder - b.sortOrder).map((m) => ({ id: m.id, title: m.title, status: best.get(m.id)?.status ?? null, postmortem: best.get(m.id)?.postmortem ?? false })),
     reviews: { total, correct },
+    level: levelInfo(u.xp, u.rank),
+    badges: badgeRows.sort((a, b) => +a.earnedAt - +b.earnedAt).map((b) => ({ id: b.id, earnedAt: new Date(b.earnedAt).toISOString() })),
+    certificates: certs.map((c) => ({
+      id: c.id,
+      districtId: c.districtId,
+      districtName: districts.find((x) => x.id === c.districtId)?.name ?? c.districtId,
+      scoreBand: c.scoreBand,
+      issuedAt: new Date(c.issuedAt).toISOString(),
+      revoked: !!c.revokedAt,
+    })),
   };
 }
 

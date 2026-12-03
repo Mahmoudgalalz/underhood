@@ -9,6 +9,7 @@ import { aiBudget, aiGrader, aiUsageUpdate } from "@/lib/grader";
 import { error, json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { purgeProfile } from "@/lib/profile";
+import { checkBadges } from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
 
@@ -125,5 +126,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     rank: rankFor(xp),
     licenseEarned,
     incident: due.fired[0] ?? null,
+    badges: await checkBadges(user.id),
   });
 }

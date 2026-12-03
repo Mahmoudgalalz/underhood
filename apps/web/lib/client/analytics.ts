@@ -80,7 +80,6 @@ export type AnalyticsEvent =
   | "incident_traced"
   | "postmortem_written"
   | "oncall_answered"
-  | "license_earned"
   | "mission_abandoned"
   | "phase_timed"
   | "energy_spent"
@@ -96,10 +95,40 @@ export type AnalyticsEvent =
   | "learning_check_answered"
   | "data_exported"
   | "report_sent"
-  | "consent_set";
+  | "consent_set"
+  | "license_earned"
+  | "badge_earned"
+  | "badge_shared"
+  | "cert_added_to_linkedin"
+  | "verify_page_viewed";
+
+const REF_KEY = "underhood.ref";
+/**
+ * Remembers where a visitor first came from (`?ref=badge` on shared badge, license and
+ * certificate links) and returns it. Every later event carries it, so signups from shared links
+ * can be counted.
+ */
+export function recordRef(): string | undefined {
+  try {
+    const ref = new URLSearchParams(location.search).get("ref")?.slice(0, 32);
+    if (ref && !localStorage.getItem(REF_KEY)) localStorage.setItem(REF_KEY, ref);
+    return ref ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+function storedRef() {
+  try {
+    return localStorage.getItem(REF_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function track(event: AnalyticsEvent, properties: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
+  const firstRef = storedRef();
+  if (firstRef && properties.first_ref === undefined) properties = { ...properties, first_ref: firstRef };
   if (!KEY) {
     if (process.env.NEXT_PUBLIC_APP_ENV !== "production") console.debug("[analytics]", event, properties);
     return;

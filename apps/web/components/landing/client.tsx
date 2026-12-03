@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { track } from "@/lib/client/analytics";
+import { recordRef, track } from "@/lib/client/analytics";
 import { getTurnstileToken } from "@/lib/client/turnstile";
 import { Wordmark } from "../shell/Wordmark";
 import { buttonClass } from "../ui/Button";
@@ -13,7 +13,7 @@ export function LandingViewed() {
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     track("landing_viewed", {
-      ref: q.get("ref")?.slice(0, 40) || undefined,
+      ref: recordRef(),
       utm_source: q.get("utm_source")?.slice(0, 40) || undefined,
       referrer: document.referrer ? new URL(document.referrer).hostname : undefined,
     });

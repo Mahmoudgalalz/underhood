@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LogOut, Settings, User } from "lucide-react";
-import { RANKS } from "@underhood/game";
+import { GATE_HINT, RANKS, type Rank } from "@underhood/game";
 import type { Me } from "@/lib/client/me";
 import { signOut } from "@/lib/client/auth";
 import { buttonClass } from "../ui/Button";
@@ -22,8 +22,8 @@ export function TopBar({ me }: { me: Me | null }) {
             <Link href="/daily" className="hover:text-text-primary">Daily Diff</Link>
             <Link href="/gauntlet" className="hover:text-text-primary">Gauntlet</Link>
           </nav>
-          <RankChip rank={u.rank} />
-          <XpReadout xp={u.xp} next={me?.nextRank ?? null} rank={u.rank} />
+          <RankChip rank={me?.level?.rank ?? u.rank} />
+          {me?.level ? <LevelReadout xp={u.xp} level={me.level} /> : <XpReadout xp={u.xp} next={me?.nextRank ?? null} rank={u.rank} />}
           <span className="flex items-center gap-1.5 text-small text-text-secondary" aria-label={`${me?.licenses?.length ?? 0} licenses`}>
             <LicenseGlyph /> {me?.licenses?.length ?? 0}
           </span>
@@ -44,6 +44,18 @@ function XpReadout({ xp, next, rank }: { xp: number; next: { rank: string; xp: n
     <div className="flex items-center gap-3">
       <XPBar value={next ? xp - floor : 1} max={next ? next.xp - floor : 1} />
       <span className="text-small text-text-secondary tabular-nums">{next ? `${xp} / ${next.xp} XP` : `${xp} XP`}</span>
+    </div>
+  );
+}
+
+/** "Lv 7", a bar to the next level and the XP still needed; past a rank gate it says what's needed instead. */
+function LevelReadout({ xp, level: l }: { xp: number; level: NonNullable<Me["level"]> }) {
+  const left = l.next === null ? null : Math.max(0, l.next - xp);
+  return (
+    <div className="flex items-center gap-3">
+      <span className="font-mono text-small text-text-primary">Lv {l.level}</span>
+      <XPBar value={l.next && !l.capped ? xp - l.floor : 1} max={l.next && !l.capped ? l.next - l.floor : 1} />
+      <span className="text-small text-text-secondary tabular-nums">{l.capped ? (GATE_HINT[l.rank as Rank] ?? `${xp} XP`) : left === null ? `${xp} XP` : `${left} XP to Lv ${l.level + 1}`}</span>
     </div>
   );
 }

@@ -3,6 +3,7 @@
  *   generated/public.ts  client-safe: no rubrics, no flaw ids per variant, no solutions, no tests
  *   generated/server.ts  everything (import only from Route Handlers)
  *   generated/learning-check.ts  the before/after learning check (public, graded in the browser)
+ *   generated/badges.ts  badge definitions (public: names, tiers, rules, copy)
  * `--check` validates and runs the structural content check without writing.
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import ts from "typescript";
-import { districtFile, docsFile, flawSchema, learningCheckFile, missionSchema, puzzleSchema, type CleanSnippet, type Flaw, type LearningCheck, type Mission, type Puzzle, type PuzzleSource } from "../src/schema";
+import { badgesFile, districtFile, docsFile, flawSchema, learningCheckFile, missionSchema, puzzleSchema, type Badge, type CleanSnippet, type Flaw, type LearningCheck, type Mission, type Puzzle, type PuzzleSource } from "../src/schema";
 // The mutation engine lives in @underhood/game, which depends on this package; import the file
 // directly (it is self-contained) rather than create a package cycle.
 import { mutate } from "../../game/src/mutate";
@@ -34,6 +35,7 @@ const world = load<ReturnType<typeof districtFile.parse>>(join(root, "district.y
 const flaws = yamls("flaws").map((f) => load<Flaw>(f, flawSchema)).filter(Boolean) as Flaw[];
 const docs = load<ReturnType<typeof docsFile.parse>>(join(root, "docs.yaml"), docsFile);
 const learningCheck = load<LearningCheck>(join(root, "learning-check.yaml"), learningCheckFile);
+const badges = load<{ badges: Badge[] }>(join(root, "badges.yaml"), badgesFile)?.badges ?? [];
 const missions = (yamls("missions").map((f) => load<Mission>(f, missionSchema)).filter(Boolean) as Mission[]).sort((a, b) => a.sortOrder - b.sortOrder);
 
 // ---- Cross-reference / content check ----
@@ -136,6 +138,15 @@ for (const d of pids.filter((id, i) => pids.indexOf(id) !== i)) errors.push(`puz
 if (learningCheck)
   for (const at of [learningCheck.preAfterMission, learningCheck.postAfterMission])
     if (!missions.some((m) => m.sortOrder === at)) errors.push(`learning-check.yaml: no mission with sortOrder ${at}`);
+// Badge rules must name real missions, districts and licenses.
+const badgeIds = badges.map((b) => b.id);
+for (const d of badgeIds.filter((id, i) => badgeIds.indexOf(id) !== i)) errors.push(`badges: duplicate id ${d}`);
+for (const b of badges) {
+  const p = b.rule.params as { mission?: string; district?: string };
+  if (p.mission && !missions.some((m) => m.id === p.mission)) errors.push(`badges/${b.id}: unknown mission ${p.mission}`);
+  if (p.district && world && !world.districts.some((d) => d.id === p.district)) errors.push(`badges/${b.id}: unknown district ${p.district}`);
+}
+
 const ids = [...missions.map((m) => m.id), ...flaws.map((f) => f.id)];
 for (const d of ids.filter((id, i) => ids.indexOf(id) !== i)) errors.push(`duplicate id ${d}`);
 
@@ -202,9 +213,15 @@ export const cleanSnippets: CleanSnippet[] = ${JSON.stringify(cleanSnippets, nul
 const learningCheckTs = `${header}import type { LearningCheck } from "../src/schema";
 /** Graded in the browser (guests too), so the answers ship. See content/learning-check.yaml. */
 export const learningCheck: LearningCheck = ${JSON.stringify(learningCheck, null, 2)};
+const badgesTs = `${header}import type { Badge, BadgeTier } from "../src/schema";
+export type { Badge, BadgeTier };
+export const badges: Badge[] = ${JSON.stringify(badges, null, 2)};
+export const getBadge = (id: string) => badges.find((b) => b.id === id);
+export const TIER_LABEL: Record<BadgeTier, string> = { field: "Field", commendation: "Commendation", distinction: "Distinction", legend: "Legend", hidden: "Hidden" };
 `;
 if (!checkOnly) {
   mkdirSync(join(pkg, "generated"), { recursive: true });
+  writeFileSync(join(pkg, "generated/badges.ts"), badgesTs);
   writeFileSync(join(pkg, "generated/intro.ts"), introTs);
   writeFileSync(join(pkg, "generated/flaws.ts"), flawsTs);
   writeFileSync(join(pkg, "generated/docs.ts"), docsTs);
@@ -214,3 +231,4 @@ if (!checkOnly) {
   writeFileSync(join(pkg, "generated/puzzles.ts"), puzzlesTs);
 }
 console.log(`content: ${missions.length} missions, ${flaws.length} flaws, ${world!.licenses.length} licenses, ${puzzles.length} puzzles (${cleanSnippets.length} clean) ${checkOnly ? "checked" : "compiled"}`);
+console.log(`content: ${missions.length} missions, ${flaws.length} flaws, ${world!.licenses.length} licenses, ${badges.length} badges ${checkOnly ? "checked" : "compiled"}`);
