@@ -51,7 +51,11 @@ export type AnalyticsEvent =
   | "review_correct"
   | "daily_answered"
   | "daily_shared"
-  | "gauntlet_finished";
+  | "gauntlet_finished"
+  // drill_answered { correct, difficulty } · exam_started · exam_submitted { score, passed }
+  | "drill_answered"
+  | "exam_started"
+  | "exam_submitted";
 
 export function track(event: AnalyticsEvent, properties: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;

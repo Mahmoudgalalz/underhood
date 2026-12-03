@@ -8,6 +8,7 @@ import { build } from "esbuild";
 import { createServer } from "node:http";
 import { chromium } from "playwright";
 import { missionContent } from "@underhood/content/server";
+import { generateDrill } from "../../game/src/drills";
 
 const bundle = async (entry: string) =>
   (await build({ entryPoints: [entry], bundle: true, format: "esm", write: false, platform: "browser", target: "es2022" })).outputFiles[0]!.text;
@@ -59,6 +60,21 @@ for (const m of missionContent) {
   const out = await run({ files: m.solutionFiles, tests: { ...m.tests, ...m.detectors } });
   const bad = out.results.filter((r: any) => r.status !== "pass");
   check(out.results.length > 0 && bad.length === 0, `${m.id} solution passes in Chromium${bad.length ? `: ${bad.map((r: any) => `${r.name} (${r.error})`).join("; ")}` : ""}`);
+}
+
+// Order drills: the browser's real output agrees with the generator's model (drills-check.ts runs 240 in Node).
+{
+  let agree = 0;
+  const wrong: string[] = [];
+  for (const difficulty of [1, 2, 3] as const)
+    for (let i = 0; i < 10; i++) {
+      const seed = (Math.imul(i + 101, 2654435761) ^ difficulty) >>> 0;
+      const d = generateDrill(seed, difficulty);
+      const out = await run({ files: { "main.ts": d.code }, entry: "main.ts" });
+      if (out.logs.join(" ") === d.answer.join(" ")) agree++;
+      else wrong.push(`seed ${seed}/${difficulty}: model ${d.answer.join(" ")}, Chromium ${out.logs.join(" ")}`);
+    }
+  check(!wrong.length, `order drills match Chromium (${agree}/30)${wrong.length ? `: ${wrong.join("; ")}` : ""}`);
 }
 
 const net = await run({ files: { "m.ts": "export function main() { console.log(typeof fetch, typeof XMLHttpRequest, typeof WebSocket, typeof indexedDB); }" }, entry: "m.ts" });
