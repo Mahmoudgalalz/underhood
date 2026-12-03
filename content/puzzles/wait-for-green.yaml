@@ -1,0 +1,14 @@
+id: wait-for-green
+file: crossing.ts
+code: |
+  export async function waitForGreen(light: string) {
+    while ((await api.state(light)) !== "green") {
+      await api.sleep(500);
+    }
+    return api.cross(light);
+  }
+flaws:
+  - flaw: fake-api
+    why: "Promise.delay is from Bluebird, not JavaScript, so the first red light throws a TypeError."
+  - flaw: missing-await
+    why: "A promise is never equal to \"green\", so the loop polls forever and nobody crosses."

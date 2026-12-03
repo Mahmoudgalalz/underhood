@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { and, eq, inArray } from "drizzle-orm";
 import { schema } from "@underhood/db";
-import { POINTS, rankFor } from "@underhood/game";
+import { normalizeBreakdown, rankFor } from "@underhood/game";
 import { getFlaw, getMission } from "@/lib/content";
 import { db } from "@/lib/env";
 import { licensesOf } from "@/lib/game";
 import { error, json } from "@/lib/http";
 import { answerOf, ownIncident } from "@/lib/incidents";
 import { purgeProfile } from "@/lib/profile";
+import { checkBadges } from "@/lib/badges";
 import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const correct = patchRight && categoryRight;
   const now = new Date();
 
-  const lost = POINTS.review - Number((culprit.breakdown as { review?: number } | null)?.review ?? 0);
+  // What the shipped patch cost: review points for an approval (settled when this fired), or the
+  // Outage finish points. Half comes back for a correct trace.
+  const culpritMission = getMission(culprit.missionId);
+  const nb = normalizeBreakdown(culprit.breakdown, culpritMission?.type ?? "assisted");
+  const part = culpritMission?.type === "outage" ? "finish" : "review";
+  const lost = Math.max(0, (nb?.max[part] ?? 0) - (nb?.parts[part] ?? 0));
   const xpGain = correct ? Math.round(lost * 0.5) : 0;
   const writes: any[] = [db().update(schema.consequences).set({ status: correct ? "traced" : "missed", resolvedAt: now }).where(eq(schema.consequences.id, c.id))];
   let licensesLost: string[] = [];
@@ -62,5 +68,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   await db().batch(writes as [any, ...any[]]);
   await purgeProfile(user.handle);
-  return json({ correct, patchRight, categoryRight, xpGain, licensesLost, answer: answerOf(c), missionTitle: getMission(culprit.missionId)?.title });
+  return json({ correct, patchRight, categoryRight, xpGain, licensesLost, answer: answerOf(c), missionTitle: getMission(culprit.missionId)?.title, badges: await checkBadges(user.id) });
 }

@@ -15,6 +15,7 @@ const KIND_LABEL: Record<string, string> = {
   runbook: "write a runbook",
   postmortem: "write the postmortem",
   "commit-message": "write the commit message",
+  delegated: "delegated to echo",
 };
 
 /** Phase 5 focus view: Echo is offline, no editor. Four question types, all keyboard-operable. */
@@ -30,6 +31,11 @@ export function Ownership({ questions, answers, onChange, disabled }: { question
             question {n + 1} of {questions.length} · {KIND_LABEL[q.kind === "write" ? q.artifact : q.kind]}
           </p>
           <p className="mb-3 text-body text-text-primary">{q.prompt}</p>
+          {q.kind === "delegated" && (
+            <p className="mt-2 rounded-md border border-echo-violet/40 bg-echo-violet/8 px-3 py-2 text-small text-text-secondary">
+              You hold the <span className="text-echo-violet">{q.skill.replace(/-/g, " ")}</span> license, so Echo answers this one. If an incident traces back to it and you miss the trace, the license drops back to earned.
+            </p>
+          )}
           {q.kind === "predict-order" && (
             <>
               <pre className="mb-3 overflow-auto rounded-md bg-bg-base p-3 font-mono text-code text-text-primary">{q.code}</pre>
@@ -87,7 +93,7 @@ export function Ownership({ questions, answers, onChange, disabled }: { question
   );
 }
 
-function Order({ options, onChange }: { options: string[]; onChange: (o: string[]) => void }) {
+export function Order({ options, onChange }: { options: string[]; onChange: (o: string[]) => void }) {
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
     if (j < 0 || j >= options.length) return;

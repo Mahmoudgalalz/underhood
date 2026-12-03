@@ -59,13 +59,33 @@ export interface Brief {
 export const briefText = (b: Brief) =>
   [`Goal: ${b.goal}`, `Constraints: ${b.constraints}`, `Edge cases: ${b.edgeCases}`, `Done when: ${b.doneWhen}`].join("\n");
 const briefChars = (b: Brief) => [b.goal, b.constraints, b.edgeCases, b.doneWhen].join("").trim().length;
+/** Longest brief field accepted. Short fields keep a brief a brief, not a dump of every keyword. */
+export const BRIEF_FIELD_MAX = 400;
+
+/**
+ * True when a brief reads as a list of terms rather than stated behaviour: most fields are short
+ * comma- or line-separated fragments of one or two words. Used to cap the keyword fallback (Claude
+ * is told to judge this itself).
+ */
+export function looksLikeKeywordList(b: Brief) {
+  const chunks = [b.goal, b.constraints, b.edgeCases, b.doneWhen]
+    .flatMap((f) => f.split(/[,;\n]|\s-\s/))
+    .map((c) => c.trim())
+    .filter(Boolean);
+  if (chunks.length < 5) return false;
+  const short = chunks.filter((c) => c.split(/\s+/).length <= 2).length;
+  return short / chunks.length >= 0.7;
+}
 
 /** Brief score 0-100 = rubric coverage. */
 export async function gradeBrief(rubric: RubricItem[], brief: Brief, grader: Grader = keywordGrader, task?: GradeTask) {
   if (!rubric.length) return { score: 100, covered: [] as string[], feedback: undefined as string | undefined, items: [] as ItemVerdict[] };
   if (briefChars(brief) < 12) return { score: 0, covered: [], feedback: undefined, items: [] };
-  const res = await grader(rubric, briefText(brief), task);
-  const covered = rubric.map((r) => r.id).filter((id) => res.covered.includes(id));
+  const clipped = { goal: brief.goal.slice(0, BRIEF_FIELD_MAX), constraints: brief.constraints.slice(0, BRIEF_FIELD_MAX), edgeCases: brief.edgeCases.slice(0, BRIEF_FIELD_MAX), doneWhen: brief.doneWhen.slice(0, BRIEF_FIELD_MAX) };
+  const res = await grader(rubric, briefText(clipped), task);
+  let covered = rubric.map((r) => r.id).filter((id) => res.covered.includes(id));
+  // A keyword list can't earn more than the low tier from the keyword fallback.
+  if (res.source === "keywords" && looksLikeKeywordList(clipped)) covered = covered.slice(0, Math.max(0, Math.ceil(rubric.length * 0.39) - 1));
   return { score: Math.round((covered.length / rubric.length) * 100), covered, feedback: res.feedback, items: res.items ?? [] };
 }
 
@@ -76,6 +96,8 @@ export const MAX_ANSWER = { explain: 2000, write: 6000 } as const;
 export interface QuestionResult {
   id: string;
   credit: number;
+  /** Answered by Echo because the player holds the license for this question's skill. */
+  delegated?: string;
   correct: unknown;
   feedback?: string;
   /** Per rubric item, for explain and write questions. */
@@ -83,10 +105,11 @@ export interface QuestionResult {
 }
 
 /** Ownership: average of the questions, scaled to 30. Free-text questions are graded in parallel. */
-export async function gradeOwnership(questions: Question[], answers: Answer[], grader: Grader = keywordGrader, context?: string) {
+export async function gradeOwnership(questions: Question[], answers: Answer[], grader: Grader = keywordGrader, context?: string, licenses: string[] = []) {
   const per: QuestionResult[] = await Promise.all(
     questions.map(async (q): Promise<QuestionResult> => {
       const a = answers.find((x) => x.id === q.id);
+      if (q.skill && licenses.includes(q.skill)) return { id: q.id, credit: 1, correct: null, delegated: q.skill };
       if (q.kind === "predict-order") {
         const ok = !!a?.order && a.order.length === q.answer.length && a.order.every((v, i) => v === q.answer[i]);
         return { id: q.id, credit: ok ? 1 : 0, correct: q.answer };
@@ -105,8 +128,9 @@ export async function gradeOwnership(questions: Question[], answers: Answer[], g
 }
 
 /** Questions as the client sees them: answers and rubrics removed. */
-export function publicQuestions(questions: Question[]) {
+export function publicQuestions(questions: Question[], licenses: string[] = []) {
   return questions.map((q) => {
+    if (q.skill && licenses.includes(q.skill)) return { id: q.id, kind: "delegated" as const, prompt: q.prompt, skill: q.skill };
     if (q.kind === "predict-order") return { id: q.id, kind: q.kind, prompt: q.prompt, code: q.code, options: shuffle(q.options, q.id) };
     if (q.kind === "multiple-choice") return { id: q.id, kind: q.kind, prompt: q.prompt, choices: q.choices };
     if (q.kind === "write") return { id: q.id, kind: q.kind, prompt: q.prompt, artifact: q.artifact, scaffold: q.scaffold };

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import type { UserSettings } from "@underhood/db/schema";
 import { identify, track } from "./analytics";
 
 export type MissionProgress = { status: "in_progress" | "passed" | "mastered" | "failed"; total: number | null; postmortem: boolean; inProgressId?: string };
@@ -13,9 +14,13 @@ export interface Me {
     xp: number;
     rank: string;
     aiUsage: string | null;
-    settings: { reducedMotion?: boolean; sound?: boolean; echoSpeed?: number };
+    settings: UserSettings;
   } | null;
   nextRank?: { rank: string; xp: number } | null;
+  /** Level 1–60 (levels.ts), capped by the rank gates; `next` is the XP for the next level. */
+  level?: { level: number; rank: string; floor: number; next: number | null; capped: boolean };
+  /** Earned badge ids. */
+  badges?: string[];
   licenses?: { id: string; state: "earned" | "delegated" }[];
   progress?: Record<string, MissionProgress>;
   incidents?: { id: string; attemptId: string; missionId: string; firedAt: string | null }[];

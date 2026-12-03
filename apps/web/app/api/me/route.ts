@@ -2,7 +2,7 @@ import { z } from "zod";
 import { and, eq, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { schema } from "@underhood/db";
-import { nextRank } from "@underhood/game";
+import { levelInfo, nextRank } from "@underhood/game";
 import { db } from "@/lib/env";
 import { licensesOf, pendingIncidents, progress } from "@/lib/game";
 import { GUEST_COOKIE, mergeGuest } from "@/lib/guest";
@@ -23,10 +23,17 @@ export async function GET(req: Request) {
     jar.delete(GUEST_COOKIE);
     user = (await getUser(req))!;
   }
-  const [best, licenses, incidents] = await Promise.all([progress(user.id), licensesOf(user.id), pendingIncidents(user.id)]);
+  const [best, licenses, incidents, badges] = await Promise.all([
+    progress(user.id),
+    licensesOf(user.id),
+    pendingIncidents(user.id),
+    db().select({ id: schema.userBadges.badgeId }).from(schema.userBadges).where(eq(schema.userBadges.userId, user.id)),
+  ]);
   return json({
     user: { id: user.id, handle: user.handle, email: user.email, image: user.image, xp: user.xp, rank: user.rank, aiUsage: user.aiUsage, settings: user.settings ?? {} },
     nextRank: nextRank(user.xp),
+    level: levelInfo(user.xp, user.rank),
+    badges: badges.map((b) => b.id),
     licenses: licenses.map((l) => ({ id: l.licenseId, state: l.state })),
     progress: Object.fromEntries(best),
     incidents,
@@ -34,10 +41,22 @@ export async function GET(req: Request) {
   });
 }
 
+const LearningScore = z.object({ score: z.number().int().min(0).max(10), at: z.number().int().positive() });
 const Patch = z.object({
   handle: z.string().max(20).optional(),
   aiUsage: z.enum(["daily", "sometimes", "rarely"]).optional(),
-  settings: z.object({ reducedMotion: z.boolean().optional(), sound: z.boolean().optional(), echoSpeed: z.number().min(0.5).max(3).optional() }).optional(),
+  settings: z
+    .object({
+      reducedMotion: z.boolean().optional(),
+      sound: z.boolean().optional(),
+      echoSpeed: z.number().min(0.5).max(3).optional(),
+      timersOff: z.boolean().optional(),
+      screenReader: z.boolean().optional(),
+      incidentEmail: z.boolean().optional(),
+      onCallEmail: z.boolean().optional(),
+      learningCheck: z.object({ pre: LearningScore.optional(), post: LearningScore.optional() }).optional(),
+    })
+    .optional(),
 });
 
 export async function PATCH(req: Request) {
@@ -58,7 +77,15 @@ export async function PATCH(req: Request) {
     .set({
       ...(handle !== undefined ? { handle: handle.toLowerCase() } : {}),
       ...(aiUsage ? { aiUsage } : {}),
-      ...(settings ? { settings: { ...(user.settings ?? {}), ...settings } } : {}),
+      ...(settings
+        ? {
+            settings: {
+              ...(user.settings ?? {}),
+              ...settings,
+              ...(settings.learningCheck ? { learningCheck: { ...(user.settings?.learningCheck ?? {}), ...settings.learningCheck } } : {}),
+            },
+          }
+        : {}),
     })
     .where(eq(schema.user.id, user.id));
   await purgeProfile(user.handle);
@@ -77,6 +104,15 @@ export async function DELETE(req: Request) {
     d.delete(schema.attempts).where(eq(schema.attempts.userId, user.id)),
     d.delete(schema.userLicenses).where(eq(schema.userLicenses.userId, user.id)),
     d.delete(schema.guestImports).where(eq(schema.guestImports.userId, user.id)),
+    d.delete(schema.userBadges).where(eq(schema.userBadges.userId, user.id)),
+    d.delete(schema.certificates).where(eq(schema.certificates.userId, user.id)),
+    d.delete(schema.examAttempts).where(eq(schema.examAttempts.userId, user.id)),
+    d.delete(schema.dailyResults).where(eq(schema.dailyResults.userId, user.id)),
+    d.delete(schema.gauntletRuns).where(eq(schema.gauntletRuns.userId, user.id)),
+    d.delete(schema.drillStats).where(eq(schema.drillStats.userId, user.id)),
+    d.delete(schema.reports).where(eq(schema.reports.userId, user.id)),
+    d.delete(schema.districtWaitlist).where(eq(schema.districtWaitlist.email, user.email)),
+    d.delete(schema.waitlist).where(eq(schema.waitlist.email, user.email)),
     d.delete(schema.session).where(eq(schema.session.userId, user.id)),
     d.delete(schema.account).where(eq(schema.account.userId, user.id)),
     d.delete(schema.user).where(eq(schema.user.id, user.id)),

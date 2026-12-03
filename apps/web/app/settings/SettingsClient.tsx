@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/client/api";
 import { signOut } from "@/lib/client/auth";
 import { fetchMe, useMe, type Me } from "@/lib/client/me";
+import { getConsent, setConsent, track } from "@/lib/client/analytics";
 import { TopBar } from "@/components/shell/TopBar";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Cube } from "@/components/ui/Cube";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -20,6 +21,8 @@ export function SettingsClient() {
   const [handle, setHandle] = useState("");
   const [del, setDel] = useState(false);
   const [confirm, setConfirm] = useState("");
+  const [consent, setConsentState] = useState(false);
+  useEffect(() => setConsentState(getConsent() === "granted"), []);
   useEffect(() => {
     if (me && !me.user) router.replace("/signin?next=/settings");
     if (me?.user) setHandle(me.user.handle ?? "");
@@ -42,7 +45,7 @@ export function SettingsClient() {
       toast(e instanceof ApiError ? e.message : "Couldn't save that.", "incident");
     }
   };
-  const setting = (k: keyof Settings, v: boolean | number) => {
+  const setting = (k: Exclude<keyof Settings, "learningCheck" | "onCall">, v: boolean | number) => {
     if (k === "reducedMotion") document.documentElement.dataset.motion = v ? "reduce" : "";
     void save({ settings: { [k]: v } });
   };
@@ -98,6 +101,50 @@ export function SettingsClient() {
               ))}
             </select>
           </label>
+        </Section>
+
+        <Section title="Accessibility">
+          <Toggle
+            label="Screen reader optimizations"
+            hint="Switches the code editor to its screen-reader mode. Takes effect the next time the editor opens."
+            on={!!s.screenReader}
+            onChange={(v) => setting("screenReader", v)}
+          />
+          <Toggle label="Turn off timers" hint="Hides countdowns in the Daily Diff, the Gauntlet and drills. Nothing is scored on speed for you." on={!!s.timersOff} onChange={(v) => setting("timersOff", v)} />
+        </Section>
+
+        <Section title="Email">
+          <p className="text-small text-text-secondary">
+            Both are off until you turn them on. Every email has a one-click way back here. We write to <span className="font-mono text-text-primary">{u.email}</span>.
+          </p>
+          <Toggle label="Email me when an incident fires in my city" hint="At most one email per incident." on={!!s.incidentEmail} onChange={(v) => setting("incidentEmail", v)} />
+          <Toggle
+            label="Weekly on-call digest"
+            hint="Once a week: a 2-minute trace built from patches you approved. Only while you've played in the last 30 days."
+            on={!!s.onCallEmail}
+            onChange={(v) => setting("onCallEmail", v)}
+          />
+        </Section>
+
+        <Section title="Your data">
+          <Toggle
+            label="Remember this browser for analytics"
+            hint="Off: we count this visit only, with an id that's gone when you close the tab. On: one random id, kept in this browser. No cookies either way."
+            on={consent}
+            onChange={(v) => {
+              setConsent(v ? "granted" : "denied");
+              setConsentState(v);
+            }}
+          />
+          <div className="flex items-center justify-between gap-4">
+            <span>
+              <span className="block font-semibold">Export my data</span>
+              <span className="text-small text-text-secondary">Every row we store about your account, as one JSON file.</span>
+            </span>
+            <a href="/api/me/export" download onClick={() => track("data_exported")} className={buttonClass("secondary", "md")}>
+              Export my data
+            </a>
+          </div>
         </Section>
 
         <Section title="Sessions">

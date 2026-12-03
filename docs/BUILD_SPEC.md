@@ -154,7 +154,7 @@ The game layer sits on top of the base components. It should feel like an engine
 
 ## Screens & information architecture
 
-The MVP has 9 screens; the Mission screen is where 80% of play happens, so build and polish it first. Desktop-first (min width 1280 px); on screens under 1024 px show a "best on desktop" page with the public profile and the trailer only.
+The MVP has 9 screens; the Mission screen is where 80% of play happens, so build and polish it first. Desktop-first (min width 1280 px); on screens under 1024 px show a "best on desktop" page for missions and the intro; the Daily Diff is the phone surface.
 
 | Route | Screen | Purpose | Key states |
 | --- | --- | --- | --- |
@@ -173,7 +173,7 @@ The MVP has 9 screens; the Mission screen is where 80% of play happens, so build
 
 ### Mission screen layout
 
-- **Top HUD (56 px):** mission title and district · phase stepper (Brief → Generate → Review → Deploy → Own it) · Echo energy bar · exit.
+- **Top HUD (56 px):** mission title and district · phase stepper for the mission type (Assisted: Brief → Generate → Review → Deploy → Own it; Hunt adds Verify before Review; Outage replaces Review with Finish; Manual: Read → Code → Deploy → Own it) · Echo energy bar · exit.
 - **Left, 55% width: 3D viewport.** Shows the building for this mission and its runtime simulation. Floating overlay buttons: replay simulation, slow-mo (0.25×), step, toggle labels.
 - **Right, 45% width: work panel with three tabs.**
   1. **Brief:** mission objective, acceptance criteria, and the player's brief editor (structured: Goal, Constraints, Edge cases, Done when).
@@ -187,6 +187,12 @@ The MVP has 9 screens; the Mission screen is where 80% of play happens, so build
 - Echo's patch opens as a diff. The player can click any line to flag it.
 - Verdict bar: **Approve** or **Reject**. Reject requires a reason: pick a flaw category (race condition, missing await, unhandled rejection, off-by-one, wrong API, other) and flag at least one line.
 - No feedback is given at this point. Correctness is revealed only after Deploy, or later as an incident. This is deliberate.
+- Echo shows a confidence number with every patch (the trust meter). It is unrelated to correctness; the result screen shows it next to the truth.
+- **After a Reject, the player chooses:**
+  1. **Fix it by hand** in the editor, then Deploy what they wrote. Free.
+  2. **Re-brief Echo** (30 energy, Assisted and Hunt, signed-in only): back to Brief with the old brief prefilled; Echo serves a different patch (never the one just rejected), which goes through Review again. Only the first review of the run is scored.
+  - **Prove it with a test** (optional): the player writes `proof.test.ts`. If it fails on Echo's patch and passes on what ships, the review earns +10 bonus points (capped at the review maximum).
+- **Hunt, Verify step (before Review):** Echo's patch cites APIs as claims. The player marks each claim Exists or Made up, using the Docs tab (`content/docs.yaml`, real APIs only: "If it isn't listed, it doesn't exist.").
 
 ### Ownership check (phase 5)
 
@@ -272,24 +278,41 @@ Beyond code, ownership checks can ask the player to write a life-cycle artifact 
 | Outage | Goes offline at a scripted step | They can finish what Echo started. |
 | Hunt | Available, cites a fake API | They verify claims against docs before trusting them. |
 
+### Tests: acceptance and hidden detectors
+
+Each mission has two test sets.
+
+- **Acceptance tests** (`tests`) are visible and released at Deploy. Every patch variant, flawed or clean, passes them; they are the contract, not the review. At least 2 per mission.
+- **Detectors** (`detectors`, in a `*.checks.test.ts` file) are hidden. The client runs them at Deploy on what ships, after the verdict is locked, and never shows them. They decide which flaws shipped.
+- **What ships is what fires:** an incident is scheduled from the detectors that failed on the deployed code, plus the served variant's flaws if it was approved. Rejecting a flawed patch and shipping it unfixed still fires.
+- CI (`content-check`): the solution passes both sets; every variant passes acceptance; each variant flaw is caught by a detector; clean variants pass detectors; an Outage hand-over fails acceptance; no test is in both sets.
+
 ### How Echo's patch is chosen
 
 1. The player writes a brief in four fields: Goal, Constraints, Edge cases, Done when.
-2. The brief is scored 0–100 against the mission's hidden rubric: a list of edge cases and constraints the mission cares about (e.g. "handles rejection", "limits concurrency to 3"). Scoring is keyword/concept matching plus an LLM rubric grader, returning which rubric items were covered.
+2. The brief is scored 0–100 against the mission's hidden rubric: a list of edge cases and constraints the mission cares about (e.g. "handles rejection", "limits concurrency to 3"). Scoring is keyword/concept matching plus an LLM rubric grader.
+   - **Anti-gaming:** the player sees only how many items were covered ("2 of 4"), never which. Each field is capped at 400 characters. A brief that reads as a keyword list scores below the mid tier (keyword fallback) and is treated as covering nothing (Claude grader). Feedback speaks to clarity and never names rubric items.
+   - Mission 0 prefills a draft brief, and offers "Skip, let Echo guess" (scores 0, low-tier patch).
 3. The score maps to a tier: low (0–39), mid (40–74), high (75–100). Each mission has 1–3 authored patch variants per tier. Lower tiers carry more flaws.
 4. A high-tier patch can still carry one subtle flaw. A good brief reduces risk; it never removes the need to review.
+5. **Retries:** the server prefers a variant this player has not been served (across runs and re-briefs). When every variant has been seen, one is reused, and the run can pass but not be Mastered.
+6. **Adaptive Echo:** among candidates, variants are weighted toward the flaw categories this player has missed in past reviews (weight 1 + misses).
+7. After completion (if nothing is pending), the **Brief replay** shows the patch this brief got beside the one a full brief gets.
 
-### Scoring per mission (100 points)
+### Scoring per mission (100 points, weights per type)
 
-| Part | Points | How |
-| --- | --- | --- |
-| Brief | 20 | Rubric coverage × 20 |
-| Review | 35 | Correct verdict 20 + correct flaw category 10 + correct line flagged 5 |
-| Deploy | 15 | All mission tests pass in the sandbox |
-| Ownership check | 30 | Average of 2–3 questions |
+| Part | Assisted | Hunt | Outage | Manual | How |
+| --- | --- | --- | --- | --- | --- |
+| Brief | 20 | 15 | 20 | — | Rubric coverage × weight |
+| Verify | — | 10 | — | — | Share of Echo's API claims called right |
+| Review | 35 | 30 | — | — | Verdict 20 + flaw category 10 + line 5 (+10 proof bonus), out of 35, scaled |
+| Finish | — | — | 35 | — | Share of hidden detectors passing on the finished code |
+| Deploy | 15 | 15 | 15 | 40 | All acceptance tests pass |
+| Ownership | 30 | 30 | 30 | 60 | Average of 2–3 questions |
 
-- **Passed:** total ≥ 60. **Mastered:** total ≥ 80 and ownership ≥ 24/30.
+- **Passed:** total ≥ 60. **Mastered:** total ≥ 80, ownership ≥ 80% of its weight, and a fresh (unseen) variant.
 - XP = total score + unused Echo energy × 0.2.
+- **Pending parts:** an approved review (and a Hunt's verify with it) and an Outage's finish are judged by production. They count in full and are shown as "pending · settles in production"; the flaw reveal and brief replay are withheld. If what shipped fires an incident, the real points replace them and the difference comes off XP. A correct trace returns half of what the review lost.
 
 ### Echo energy
 
@@ -298,30 +321,47 @@ Each assisted mission starts with 100 energy. Generate a patch costs 30, "Ask wh
 ### Delegation licenses
 
 - Each license maps to one skill (e.g. `promise-all-vs-allsettled`, `bounded-concurrency`) and one Manual proof mission.
-- Earned by mastering the proof mission. Once earned, later missions that involve that skill let Echo do it with no review step for that part, and the license badge shows the "delegated" violet ring.
+- Earned by mastering the proof mission. Once earned, later missions with an ownership question tagged with that skill (`skill:`) show it as delegated: Echo answers it and the player gets full credit, and the license badge shows the "delegated" violet ring. Every mission keeps at least 2 questions without a skill tag, and every license has at least one later delegatable question (build check).
 - A license can be lost: if a delegated skill causes an incident and the player fails the trace, the license drops back to "earned" until re-proven.
 
 ### Delayed consequences (incidents)
 
-- Approving a patch that has a flaw schedules a consequence. It fires after the player completes 2 more missions (configurable per flaw: 1–3).
+- Shipping code whose hidden detectors fail schedules a consequence (see Tests above). It fires after the player completes 2 more missions (configurable per flaw: 1–3).
 - When it fires, the relevant building turns red in the city and the player is routed to `/incident/:id` before their next mission.
-- The player picks which past patch caused it (from their last 5 approved patches), then names the flaw category. Correct trace returns 50% of the review points they lost and grants the "Postmortem" mark on the mission. Wrong trace shows the answer and explains it.
+- The player picks which past patch caused it from their last 5 shipped patches, approved or rejected (rejected ones are decoys), topped up with hand-written shifts so there are always at least 4 suspects once the history allows. Then they name the flaw category. Correct trace returns 50% of the review points they lost and grants the "Postmortem" mark on the mission. Wrong trace shows the answer and explains it.
 
-### Ranks
+### Levels and ranks
 
-| Rank | XP needed |
-| --- | --- |
-| Intern | 0 |
-| Builder | 500 |
-| Reviewer | 1,500 |
-| Architect | 3,500 |
-| Steward | 7,000 |
+60 levels (`packages/game/src/levels.ts`). The XP step to the next level is 55 + 8n + 0.55n², rounded to 5: level 10 is at 1,020 XP, 25 at 6,420, 40 at 19,695. The Loop (about 1,000–1,400 XP) lands a player around level 10–12, so early sessions keep producing level-ups.
 
-The MVP's 9 missions max out at about 1,000 XP, so a strong player reaches Builder. That's intended: later districts unlock higher ranks.
+Ranks are titles over level ranges, and the higher ones are gated, so XP alone can't buy them:
+
+| Rank | Levels | Gate |
+| --- | --- | --- |
+| Intern | 1–9 | — |
+| Builder | 10–24 | — |
+| Reviewer | 25–39 | 1 district certificate and 80% review accuracy over the last 50 verdicts (counts after 20) |
+| Architect | 40–54 | 3 certificates |
+| Steward | 55–60 | All 6 certificates and no missed incident trace in the last 20 missions |
+
+Past a gate, the displayed level stops at the top of the allowed rank and the top bar shows what the next rank needs. `checkBadges` keeps `user.rank` in step with the gated rank.
+
+### Badges and certificates
+
+- **Badges** are content (`content/badges.yaml`, 21 in the MVP) in five tiers drawn as hexagon frames: Field (steel), Commendation (amber), Distinction (cyan glow), Legend (violet ring) and Hidden ("???" until earned). Rules are pure (`apps/web/lib/badge-rules.ts`); `checkBadges(userId)` runs after every server-scored event (mission, trace, postmortem, Daily Diff, Gauntlet, drills, exam), never throws, and returns the ids newly earned. The result screen shows them. Rarity ("x% of players") appears once there are 20 players.
+- **Certificates:** passing a district exam issues `UH-LOOP-2026-7F3K` (Crockford base32 tail). `/verify/:id` is public, cached 5 minutes and purged on issue or revoke; it tolerates lowercase and O/I/L typos.
+- **Sharing:** badge, license and certificate pages (`/u/:handle/badge/:id`, `/u/:handle/license/:slug`) with prebuilt OG images, X and LinkedIn share links (`?ref=badge`, counted as `first_ref` on later events), "Add to LinkedIn profile" for certificates, and a downloadable card PNG. Pages 404 unless the holder has earned the item.
 
 ### Flaw library
 
 A flaw is a reusable, testable defect pattern. Every flaw has: an id, a category, a short explanation shown after reveal, a mutation (how it's applied to correct code), and detector tests that fail when it's present. Patch variants reference flaw ids. New missions should reuse flaws before inventing new ones.
+
+### Short modes
+
+- **Daily Diff (`/daily`, works on phones):** one snippet a day (UTC), the same for everyone: tap the flawed line, then name the category. Puzzles are authored snippets in `content/puzzles/` with flaw-library mutations applied at content build time (both versions must parse), plus single-flaw mission variants. Share text, day streak (days played). Puzzle #1 is 2026-12-01. It is the mobile surface: under 1024 px the landing CTA offers it, and `/play/intro` and `/mission/*` show "best on desktop".
+- **Review Gauntlet (`/gauntlet`):** 3 minutes, as many snippets as possible, clean ones mixed in. Timed runs go on a leaderboard (best run per player); untimed runs don't. 10 starts per player per day.
+- **Order drills (`/drills`):** generated event-loop puzzles (predict the log order), three levels, seeded and checked against the real sandbox in CI. Stats per player.
+- **The Loop certificate exam (`/exam/loop`):** 30 minutes: 8 drills (40), 6 patch reviews (40, 1–3 of them clean), one incident trace (20). Pass at 80 (merit 88, distinction 95) issues a certificate with a public `/verify/:id` page. 7-day retake lock; results show section totals only.
 
 ### Data model (D1, Drizzle)
 
@@ -346,6 +386,18 @@ A flaw is a reusable, testable defect pattern. Every flaw has: an id, a category
 - SQLite types: `jsonb` columns become `text` with Drizzle's `mode: 'json'`, `int[]` becomes JSON text, timestamps are `integer` (Unix ms), ids are text (UUIDv7 for rows, slugs for content).
 - Indexes: `users(handle)` unique, `attempts(user_id, mission_id)`, `user_licenses(user_id)`, `consequences(user_id, status)`.
 - Multi-row writes (completing an attempt, firing consequences, awarding a license) go through `db.batch()` so they apply together.
+
+## Retention, privacy and launch
+
+- **Email (opt-in, Settings):** an incident email when one fires, and a weekly on-call digest. Both run on Workers Cron Triggers (`custom-worker.ts`): hourly incidents (2 per run, skipping incidents older than 7 days) and a daily digest pass (15 per run, at most one per player per ISO week) to stay under Resend's free cap.
+- **On-call (`/oncall`):** a weekly trace built from the player's own past patches; no XP, a running accuracy in settings.
+- **Written postmortem:** after a trace, the player can write one (3 rubric items, graded by Claude, keyword fallback); it shows on the public profile.
+- **District waitlist:** the next closed district (The Harbor) takes sign-ups; the teams waitlist asks team size and role.
+- **Learning check:** the same 5 questions before mission 1 and after mission 8, graded in the browser; the change in score is the learning metric (`docs/ANALYTICS.md`).
+- **Privacy:** cookieless analytics by default (session id only, no person profile, no query strings); a consent banner unlocks a persistent id. Privacy and Terms pages (drafts pending legal review), data export (`GET /api/me/export`), account delete covering every table.
+- **Report a problem:** a button on every screen but the landing page; it attaches the page (no query string) and the current attempt.
+- **Accessibility:** reduced motion, sound, Echo text speed, timers off (Daily, Gauntlet, exam countdowns), screen-reader mode for the editor, and text labels on every error in the simulation log.
+- **Launch:** `docs/LAUNCH.md` lists the human-only steps (legal review, support email, domain, paid Resend, PostHog IP discard and billing cap, Anthropic spend limit, DPAs, cron check on staging, closed beta).
 
 ## Technical architecture
 
@@ -410,10 +462,12 @@ All JSON, validated with Zod, authenticated with the session cookie, and rate-li
 | --- | --- |
 | `GET /api/me` | User, rank, XP, licenses, progress per mission, pending incidents. |
 | `POST /api/attempts` `{ missionId }` | Starts an attempt; returns the starter files, objective and acceptance criteria. |
-| `POST /api/attempts/:id/brief` `{ goal, constraints, edgeCases, doneWhen }` | Grades the brief, picks the patch variant, returns `{ briefScore, covered[], patch: { diff, echoMessage } }`. Never returns flaw ids. |
+| `POST /api/attempts/:id/brief` `{ goal, constraints, edgeCases, doneWhen }` | Grades the brief (fields ≤ 400 chars), picks the patch variant, returns `{ briefScore, coveredCount, rubricSize, feedback, phase, patch: { files, echoMessage, confidence, claims[] } }`. Never returns flaw ids, rubric items or which claims are real. |
+| `POST /api/attempts/:id/verify` `{ claims: [{ id, real }] }` | Hunt: records the claim calls, moves to Review. |
+| `POST /api/attempts/:id/rebrief` | After a Reject (Assisted/Hunt): back to Brief for a new patch; costs 30 energy at the next brief. |
 | `POST /api/attempts/:id/review` `{ verdict, category?, lines[] }` | Records the verdict. Returns nothing about correctness. |
-| `GET /api/attempts/:id/tests` | The mission's test files, released only at the Deploy phase. |
-| `POST /api/attempts/:id/deploy` `{ results[] }` | Records the test results (trusted in the MVP). |
+| `GET /api/attempts/:id/tests` | `{ tests, checks }`: acceptance tests and hidden detectors, released only at Deploy (after the verdict is locked). |
+| `POST /api/attempts/:id/deploy` `{ results[], checks[], proof? }` | Records acceptance and detector results (trusted in the MVP) and works out which flaws shipped. |
 | `GET /api/attempts/:id/ownership` | The ownership questions. |
 | `POST /api/attempts/:id/ownership` `{ answers[] }` | Grades the answers and completes the attempt: returns the score breakdown, XP, any license earned and any incident that just fired. |
 | `POST /api/incidents/:id/trace` `{ attemptId, category }` | Scores an incident trace. |
@@ -503,12 +557,12 @@ Build in 7 milestones. Each ends with something playable or testable, and the ne
 - Every flaw has a detector test, and every patch variant's flaws are caught by its tests (CI check).
 - No mission requires a backend call to run code; code only runs in the browser sandbox.
 - Keyboard accessible: every action in the Mission screen is reachable without a mouse; 3D view has a text description of what's happening.
-- Analytics events: `mission_started`, `phase_completed`, `patch_verdict`, `incident_fired`, `incident_traced`, `license_earned`, `signup_completed`.
+- Analytics events: `mission_started`, `phase_completed`, `patch_verdict`, `incident_fired`, `incident_traced`, `license_earned`, `signup_completed`, plus the funnel and mode events listed in `docs/ANALYTICS.md` (`phase_timed`, `mission_abandoned`, `energy_spent`, `hint_used`, `review_correct`, Daily, Gauntlet, drills, exam, badges, consent).
 
 ### Non-goals for the MVP
 
 - Live LLM code generation by Echo.
 - Districts other than The Loop (show them locked in fog).
-- Multiplayer, Red Team mode, raids, leagues.
+- Multiplayer, Red Team mode, raids, leagues, the team dashboard (gated on Teams waitlist demand).
 - Payments, teams/B2B accounts, admin or content-authoring UI.
-- Mobile gameplay, languages other than JS/TS, sound design beyond a few UI sounds.
+- Mobile mission gameplay (the Daily Diff is the exception), languages other than JS/TS, sound design beyond a few UI sounds.

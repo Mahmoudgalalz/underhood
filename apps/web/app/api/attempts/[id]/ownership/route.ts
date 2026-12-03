@@ -1,14 +1,15 @@
 import { z } from "zod";
-import { and, eq, lte } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { schema } from "@underhood/db";
-import { finish, MAX_ANSWER, ownershipQuestions, rankFor, type ReviewInput } from "@underhood/game";
+import { finish, MAX_ANSWER, ownershipQuestions, rankFor } from "@underhood/game";
 import { flaws, getMission } from "@/lib/content";
 import { db } from "@/lib/env";
-import { inPhase, licensesOf, ownAttempt, scheduleConsequence } from "@/lib/game";
+import { fireDue, inPhase, licensesOf, ownAttempt, scheduleConsequence, scoredReview } from "@/lib/game";
 import { aiBudget, aiGrader, aiUsageUpdate } from "@/lib/grader";
 import { error, json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { purgeProfile } from "@/lib/profile";
+import { checkBadges } from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (a instanceof Response) return a;
   const bad = inPhase(a, "own");
   if (bad) return bad;
-  return json({ questions: ownershipQuestions(getMission(a.missionId)!) });
+  const held = (await licensesOf(user.id)).map((l) => l.licenseId);
+  return json({ questions: ownershipQuestions(getMission(a.missionId)!, held) });
 }
 
 const Body = z.object({
@@ -42,12 +44,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return error(400, "bad_request");
   const m = getMission(a.missionId)!;
-  const review = ((a.answers as { review?: ReviewInput }[] | null)?.[0]?.review ?? null) as ReviewInput | null;
+  const scored = scoredReview(a);
+  const licenses = await licensesOf(user.id);
   const budget = aiBudget(user);
   const grader = aiGrader(budget);
   const r = await finish(
     m,
-    { briefScore: a.briefScore, variantId: a.patchVariantId, review, testsPassed: !!a.testsPassed, answers: body.data.answers, energyUsed: a.energyUsed },
+    {
+      briefScore: scored.briefScore,
+      variantId: scored.variantId,
+      review: scored.review,
+      verify: a.verify,
+      testsPassed: !!a.testsPassed,
+      answers: body.data.answers,
+      energyUsed: a.energyUsed,
+      fresh: a.fresh,
+      proofValid: !!a.proof?.valid,
+      checks: a.shipped ? { passed: a.shipped.checksPassed, total: a.shipped.checksTotal } : null,
+      licenses: licenses.map((l) => l.licenseId),
+    },
     flaws,
     grader,
   );
@@ -60,16 +75,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .where(and(eq(schema.attempts.userId, user.id), eq(schema.attempts.missionId, m.id), eq(schema.attempts.phase, "done")));
   const bestXp = Math.max(0, ...prev.map((p) => Number((p.breakdown as { xp?: number } | null)?.xp ?? 0)));
   const xpGain = Math.max(0, b.xp - bestXp);
-  const xp = user.xp + xpGain;
   const completed = user.completedCount + 1;
   const now = new Date();
-  const licenses = await licensesOf(user.id);
+  // Consequences due now fire, and any approval they came from settles at its real value.
+  const due = await fireDue(user.id, completed, now);
+  const xp = Math.max(0, user.xp + xpGain - due.xpLost);
 
-  const C = schema.consequences;
   const writes: any[] = [
     db()
       .update(schema.attempts)
-      .set({ phase: "done", status: b.status, ownershipScore: b.ownership, totalScore: b.total, breakdown: { ...b, xpGain }, completedAt: now, answers: [{ review }, ...body.data.answers] })
+      .set({
+        phase: "done",
+        status: b.status,
+        ownershipScore: b.ownership,
+        totalScore: b.total,
+        // `settle` holds the real value of pending parts; it never reaches the client.
+        breakdown: { ...b, xpGain, settle: r.settleParts, ...(a.shipped?.eventCapHit ? { eventCapHit: true } : {}) },
+        completedAt: now,
+        answers: [{ review: (a.answers as { review?: unknown }[] | null)?.[0]?.review ?? null }, ...body.data.answers],
+      })
       .where(eq(schema.attempts.id, a.id)),
     db().update(schema.user).set({ xp, rank: rankFor(xp), completedCount: completed }).where(eq(schema.user.id, user.id)),
   ];
@@ -78,28 +102,30 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     licenseEarned = m.license;
     writes.push(db().insert(schema.userLicenses).values({ userId: user.id, licenseId: m.license, state: "earned" }).onConflictDoNothing());
   }
-  // A later mission exercising an earned skill marks it delegated (Echo now does that part).
-  for (const skill of m.skills)
-    if (licenses.some((l) => l.licenseId === skill && l.state === "earned") && b.status !== "failed")
+  // Echo answered a question on a licensed skill: that license is now delegated.
+  for (const skill of r.delegated)
+    if (licenses.some((l) => l.licenseId === skill && l.state === "earned"))
       writes.push(db().update(schema.userLicenses).set({ state: "delegated" }).where(and(eq(schema.userLicenses.userId, user.id), eq(schema.userLicenses.licenseId, skill))));
-  const schedule = scheduleConsequence(user.id, a.id, r.approvedFlawed, r.variantFlaws, completed);
+  // What shipped is what fires: flaws the hidden checks found in the deployed code.
+  const schedule = scheduleConsequence(user.id, a.id, a.shipped?.flaws ?? [], completed);
   if (schedule) writes.push(schedule);
-  // Fire anything due at this completion count.
-  writes.push(
-    db().update(C).set({ status: "fired", firedAt: now }).where(and(eq(C.userId, user.id), eq(C.status, "scheduled"), lte(C.fireAfterCompletions, completed))),
-  );
+  writes.push(...due.writes);
   if (budget.calls) writes.push(aiUsageUpdate(user, budget.calls));
   await db().batch(writes as [any, ...any[]]);
 
-  const fired = await db().select({ id: C.id }).from(C).where(and(eq(C.userId, user.id), eq(C.status, "fired"), eq(C.firedAt, now)));
   await purgeProfile(user.handle);
   return json({
-    breakdown: { ...b, xpGain },
+    breakdown: { ...b, xpGain, ...(a.shipped?.eventCapHit ? { eventCapHit: true } : {}) },
     ownership: r.ownership,
     reveal: r.reveal,
+    replay: r.replay,
+    delegated: r.delegated,
+    proofValid: a.proof ? a.proof.valid : null,
     xp,
+    xpLost: due.xpLost,
     rank: rankFor(xp),
     licenseEarned,
-    incident: fired[0]?.id ?? null,
+    incident: due.fired[0] ?? null,
+    badges: await checkBadges(user.id),
   });
 }

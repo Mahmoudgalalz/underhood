@@ -8,11 +8,14 @@ import { GUEST_INTRO_KEY, loadGuest } from "@/lib/client/guest";
 import { missionHref, nodeState, ordered } from "@/lib/client/progress";
 import { TopBar } from "@/components/shell/TopBar";
 import { GuestReminder, IncidentBanner } from "@/components/city/Banners";
+import { LearningCheckCard } from "@/components/city/LearningCheck";
 import { NodeMark, nodeLabel, type NodeState } from "@/components/game/MissionNode";
 import { LicenseBadge } from "@/components/game/LicenseBadge";
 import { SignInCard } from "@/components/auth/SignInCard";
 import { Modal } from "@/components/ui/Modal";
 import { cx } from "@/components/ui/cx";
+import { buttonClass } from "@/components/ui/Button";
+import { ExamCard } from "@/components/exam/ExamCard";
 
 const loop = districts.find((d) => d.id === "loop")!;
 const missionsHere = ordered.filter((m) => m.district === "loop");
@@ -40,6 +43,9 @@ export function LoopClient() {
           <div>
             <h1 className="font-display text-display-sm font-semibold">{loop.name}</h1>
             <p className="text-text-secondary">{loop.subject}</p>
+            <Link href="/drills" className={cx(buttonClass("secondary", "sm"), "mt-3")}>
+              Order drills
+            </Link>
           </div>
           <ul className="flex gap-4" aria-label="Licenses in this district">
             {licenses.map((l) => (
@@ -51,6 +57,7 @@ export function LoopClient() {
           </ul>
         </div>
 
+        <LearningCheckCard me={me} className="mb-6 max-w-[560px]" />
         <ol className="grid grid-cols-3 gap-4">
           {missionsHere.map((m, i) => {
             const state: NodeState = me ? nodeState(me, m.id, guestDone) : "locked";
@@ -101,6 +108,9 @@ export function LoopClient() {
             );
           })}
         </ol>
+        <div className="mt-8 max-w-[520px]">
+          <ExamCard me={me} />
+        </div>
       </main>
       <Modal open={save} onClose={() => setSave(false)} label="Save your shift">
         <SignInCard title="Save your shift" body="Mission 1 needs an account so your progress and licenses stick." onLater={() => setSave(false)} callbackURL="/city/loop" />

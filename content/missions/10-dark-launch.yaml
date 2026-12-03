@@ -82,13 +82,6 @@ tests:
     const called = () => api.calls.filter((c) => c.fn === "request").map((c) => c.args[0]);
 
     describe("getQuote", () => {
-      it("uses only the old path when the flag is off", async () => {
-        api.reset();
-        const q = await getQuote("a", false);
-        expect(q.key).toBe("old:a");
-        expect(called()).toEqual(["old:a"]);
-      });
-
       it("uses the new path when it answers in time", async () => {
         api.reset();
         api.setLatency({ "new:a": 100 });
@@ -104,18 +97,34 @@ tests:
         expect(q.key).toBe("old:a");
       });
 
-      it("falls back when the new path is too slow", async () => {
-        api.reset();
-        api.setLatency({ "new:a": 5000, "old:a": 100 });
-        const q = await getQuote("a", true);
-        expect(q.key).toBe("old:a");
-      });
-
       it("reports a failure when both paths fail", async () => {
         api.reset();
         api.setLatency({ "new:a": 100, "old:a": 100 });
         api.failOn("new:a", "old:a");
         await expect(getQuote("a", true)).rejects.toThrow("request failed: old:a");
+      });
+    });
+detectors:
+  quote.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { getQuote } from "./quote";
+
+    const called = () => api.calls.filter((c) => c.fn === "request").map((c) => c.args[0]);
+
+    describe("getQuote", () => {
+      it("uses only the old path when the flag is off", async () => {
+        api.reset();
+        const q = await getQuote("a", false);
+        expect(q.key).toBe("old:a");
+        expect(called()).toEqual(["old:a"]);
+      });
+
+      it("falls back when the new path is too slow", async () => {
+        api.reset();
+        api.setLatency({ "new:a": 5000, "old:a": 100 });
+        const q = await getQuote("a", true);
+        expect(q.key).toBe("old:a");
       });
     });
 briefRubric:
@@ -190,6 +199,7 @@ ownershipQuestions:
       - { id: criteria, label: "Says when to stop or move on (a threshold or condition)",       stage: release,    keywords: ["if", "threshold", "above", "below", "exceeds", "criteria", "before moving"] }
       - { id: rollback, label: "Rolls back by turning the flag off, with no deploy",            stage: release,    keywords: ["flag off", "turn off", "flip", "kill switch", "disable", "roll back", "rollback"] }
   - id: q-hang
+    skill: promise-combinators
     kind: multiple-choice
     prompt: "With the mid-tier patch, what does a rider see when the new service hangs forever?"
     choices:

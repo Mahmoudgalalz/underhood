@@ -1,0 +1,18 @@
+id: seat-map
+file: seats.ts
+code: |
+  const inFlight = new Map<string, Promise<SeatMap>>();
+
+  export function seatMap(key: string): Promise<SeatMap> {
+    let p = inFlight.get(key);
+    if (!p) {
+      p = api.seats(key).finally(() => inFlight.delete(key));
+      inFlight.set(key, p);
+    }
+    return p;
+  }
+flaws:
+  - flaw: memo-forever
+    why: "Sharing an in-flight request turned into caching it: seats sold after the first call never show up."
+  - flaw: cached-rejection
+    why: "A failed request is only removed on success, so one blip keeps the seat map broken until a restart."

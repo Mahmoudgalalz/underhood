@@ -91,6 +91,23 @@ tests:
         expect(requests()).toBe(2);
       });
 
+      it("passes a failure to every waiter", async () => {
+        api.reset();
+        api.failOn("f");
+        const results = await Promise.allSettled([load("f"), load("f")]);
+        expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+        expect(requests()).toBe(1);
+      });
+    });
+detectors:
+  config.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { load } from "./config";
+
+    const requests = () => api.calls.filter((c) => c.fn === "request").length;
+
+    describe("load", () => {
       it("fetches again after the first request settles", async () => {
         api.reset();
         await load("d");
@@ -104,14 +121,6 @@ tests:
         await expect(load("e")).rejects.toThrow("request failed: e");
         api.reset();
         await expect(load("e")).resolves.toEqual({ key: "e", ok: true });
-      });
-
-      it("passes a failure to every waiter", async () => {
-        api.reset();
-        api.failOn("f");
-        const results = await Promise.allSettled([load("f"), load("f")]);
-        expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
-        expect(requests()).toBe(1);
       });
     });
 briefRubric:

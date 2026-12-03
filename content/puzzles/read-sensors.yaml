@@ -1,0 +1,20 @@
+id: read-sensors
+file: sensors.ts
+code: |
+  export async function readSensors(ids: string[]) {
+    const readings: number[] = [];
+    for (const id of ids) {
+      try {
+        readings.push(await api.read(id));
+      } catch (err) {
+        metrics.count("sensor_error");
+        throw err;
+      }
+    }
+    return readings;
+  }
+flaws:
+  - flaw: swallowed-error
+    why: "A failed sensor is counted and then dropped, so the caller gets a short list and thinks it's complete."
+  - flaw: missing-await
+    why: "The array fills with pending promises, and a failed read rejects outside the try where nothing catches it."

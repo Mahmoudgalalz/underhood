@@ -82,16 +82,24 @@ tests:
         await expect(scoreAll(items)).resolves.toEqual(items.map(score));
       });
 
+      it("handles an empty list", async () => {
+        await expect(scoreAll([])).resolves.toEqual([]);
+      });
+    });
+detectors:
+  scoring.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { score, scoreAll } from "./scoring";
+
+    const batch = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+    describe("scoreAll", () => {
       it("lets timers run while it works", async () => {
         let ticks = 0;
         const t = setInterval(() => ticks++, 0);
         await scoreAll(batch(300));
         clearInterval(t);
         expect(ticks).toBeGreaterThan(0);
-      });
-
-      it("handles an empty list", async () => {
-        await expect(scoreAll([])).resolves.toEqual([]);
       });
     });
 briefRubric:
@@ -162,6 +170,7 @@ patchVariants:
         }
 ownershipQuestions:
   - id: q-order
+    skill: event-loop-order
     kind: predict-order
     prompt: "With the original scoreAll, put the logs in the order they print."
     code: |

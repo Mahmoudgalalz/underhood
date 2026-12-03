@@ -1,9 +1,10 @@
 "use client";
+import { setReportAttempt } from "@/lib/client/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { Check, LogOut, Rocket, ThumbsDown, ThumbsUp } from "lucide-react";
-import { ENERGY, type Answer, type Brief, type PublicQuestion } from "@underhood/game";
+import { Check, FlaskConical, LogOut, RefreshCw, Rocket, ThumbsDown, ThumbsUp } from "lucide-react";
+import { BRIEF_FIELD_MAX, ENERGY, type Answer, type Brief, type PublicPatch, type PublicQuestion } from "@underhood/game";
 import type { Files, TestResult, TraceEvent } from "@underhood/sandbox";
 import type { FinishResult, MissionDriver, Phase, StartState } from "@/lib/client/driver";
 import { ApiError } from "@/lib/client/api";
@@ -14,7 +15,10 @@ import { EnergyGauge, PhaseStepper } from "../ui/Game";
 import { Tabs } from "../ui/Tabs";
 import { useToast } from "../ui/Toast";
 import { cx } from "../ui/cx";
+import { DocsPanel } from "./DocsPanel";
 import { Drawer } from "./Drawer";
+import { TrustMeter } from "./TrustMeter";
+import { VerifyClaims, type ClaimCall } from "./VerifyClaims";
 import { Ownership } from "./Ownership";
 import { Result } from "./Result";
 import { ReviewDiff, type FlaggedLine } from "./ReviewDiff";
@@ -39,7 +43,25 @@ const BRIEF_FIELDS: { key: keyof Brief; label: string; hint: string }[] = [
   { key: "doneWhen", label: "Done when", hint: "How will you know it works?" },
 ];
 
-type Tab = "brief" | "code" | "echo";
+type Tab = "brief" | "code" | "echo" | "docs";
+const PROOF_FILE = "proof.test.ts";
+const isTest = (f: string) => /\.test\.[jt]s$/.test(f);
+const proofTemplate = (files: Files) => {
+  const mod = Object.keys(files).find((f) => !isTest(f))?.replace(/\.(ts|js)$/, "") ?? "main";
+  return `import { describe, it, expect } from "vitest";
+import { api } from "api";
+import * as code from "./${mod}";
+
+// Prove the flaw: this test should fail on Echo's patch and pass on your fix.
+describe("proof", () => {
+  it("catches the flaw I flagged", async () => {
+    api.reset();
+    // arrange the case Echo's patch gets wrong, call code.<fn>(...), and expect the right result
+    expect(true).toBe(true);
+  });
+});
+`;
+};
 type EchoLine = { who: "echo" | "you"; text: string };
 
 function Loading({ label }: { label: string }) {
@@ -85,8 +107,10 @@ export function MissionScreen({
   const [energyUsed, setEnergyUsed] = useState(0);
 
   const [brief, setBrief] = useState<Brief>({ goal: "", constraints: "", edgeCases: "", doneWhen: "" });
-  const [briefInfo, setBriefInfo] = useState<{ score: number; covered: string[]; missed: { label: string; note?: string }[]; feedback?: string | null } | null>(null);
-  const [patch, setPatch] = useState<{ files: Files; echoMessage: string } | null>(null);
+  const [briefInfo, setBriefInfo] = useState<{ score: number; coveredCount: number; rubricSize: number; feedback?: string | null } | null>(null);
+  const [patch, setPatch] = useState<PublicPatch | null>(null);
+  const [claimCalls, setClaimCalls] = useState<ClaimCall[]>([]);
+  const [rebriefs, setRebriefs] = useState(0);
   const [files, setFiles] = useState<Files>({});
   const [activeFile, setActiveFile] = useState("");
   const [echoLog, setEchoLog] = useState<EchoLine[]>([]);
@@ -108,11 +132,43 @@ export function MissionScreen({
   const [result, setResult] = useState<FinishResult | null>(null);
   const editsRef = useRef(false);
 
-  const manual = state?.mission.type === "manual";
+  const type = state?.mission.type;
+  const manual = type === "manual";
+  const hunt = type === "hunt";
   const energy = Math.max(0, ENERGY.start - energyUsed);
-  // Outage missions: Echo drops offline right after it hands over the patch.
-  const outage = state?.mission.type === "outage" && phase !== "brief" && phase !== "generate";
+  // Outage missions: Echo drops offline mid-generate and the player finishes the code.
+  const outage = type === "outage" && phase !== "brief" && phase !== "generate";
   const echoOffline = manual || outage || phase === "own" || phase === "done";
+  const canRebrief = (type === "assisted" || type === "hunt") && !driver.guest && verdict === "reject" && phase === "deploy" && energy >= ENERGY.generate;
+  const canProve = (type === "assisted" || type === "hunt") && verdict === "reject" && phase === "deploy";
+
+  // Analytics: time per phase, and abandonment if the player leaves mid-mission.
+  const phaseStart = useRef<{ phase: string; at: number }>({ phase: "brief", at: Date.now() });
+  const phaseRef = useRef<string>("brief");
+  useEffect(() => {
+    const prev = phaseStart.current;
+    if (state && prev.phase !== phase) track("phase_timed", { mission: state.mission.id, phase: prev.phase, ms: Date.now() - prev.at });
+    phaseStart.current = { phase, at: Date.now() };
+    phaseRef.current = phase;
+  }, [phase, state]);
+  const missionId = state?.mission.id;
+  useEffect(() => {
+    if (!missionId) return;
+    const leave = () => {
+      if (phaseRef.current !== "done") track("mission_abandoned", { mission: missionId, phase: phaseRef.current });
+    };
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [missionId]);
+  // "Report a problem" attaches the attempt.
+  const attemptId = state?.attemptId;
+  useEffect(() => {
+    setReportAttempt(attemptId ?? null);
+    return () => setReportAttempt(null);
+  }, [attemptId]);
   const say = useCallback((text: string, who: EchoLine["who"] = "echo") => setEchoLog((l) => [...l, { who, text }]), []);
 
   // The order shown is a valid (if unchanged) answer to "predict the order".
@@ -129,13 +185,19 @@ export function MissionScreen({
       setEnergyUsed(s.energyUsed);
       setPhase(s.phase);
       if (s.phase === "brief") track("mission_started", { mission: s.mission.id, type: s.mission.type });
-      if (s.brief) setBrief(s.brief);
+      const empty = !s.brief || Object.values(s.brief).every((v) => !v);
+      // The tutorial starts from a weak draft the player improves, rather than a blank form.
+      if (!empty) setBrief(s.brief!);
+      else if (s.phase === "brief" && s.mission.briefDraft) setBrief(s.mission.briefDraft);
+      setVerdict(s.verdict ?? null);
+      setRebriefs(s.rebriefs ?? 0);
       const work = s.patch?.files ?? s.mission.starterFiles;
       setPatch(s.patch ?? null);
       setFiles(work);
       setActiveFile(Object.keys(work)[0] ?? "");
       setEchoLog(s.mission.type === "manual" ? [] : [{ who: "echo", text: "hey. tell me what done means and i'll write it." }]);
       if (s.patch) setEchoLog((l) => [...l, { who: "echo", text: s.patch!.echoMessage }]);
+      if (s.patch && s.mission.type === "outage") setEchoLog((l) => [...l, { who: "echo", text: "[echo is offline. finish what it started.]" }]);
       setTab(s.phase === "brief" ? "brief" : "code");
       if (s.phase === "own") loadQuestions(await driver.questions());
     } catch (e) {
@@ -150,6 +212,7 @@ export function MissionScreen({
   const retry = useCallback(() => {
     setResult(null);
     setBriefInfo(null);
+    setClaimCalls([]);
     setFlagged([]);
     setVerdict(null);
     setCategory("");
@@ -166,8 +229,10 @@ export function MissionScreen({
   const fail = (e: unknown) => toast(errText(e), "incident");
 
   // --- Phase 1 + 2: brief -> generate --------------------------------------------------------
-  async function submitBrief() {
+  async function submitBrief(override?: Brief) {
     if (!state) return;
+    const sent = override ?? brief;
+    if (override) setBrief(override);
     setBusy(true);
     if (!manual) {
       setPhase("generate");
@@ -175,26 +240,32 @@ export function MissionScreen({
       setTab("echo");
     }
     try {
-      const r = await driver.brief(brief);
+      const r = await driver.brief(sent);
       track("phase_completed", { mission: state.mission.id, phase: "brief", score: r.briefScore });
       if (r.manual) {
         setPhase("deploy");
         setTab("code");
         return;
       }
-      setBriefInfo({ score: r.briefScore ?? 0, covered: (r.covered ?? []).map((c) => c.label), missed: r.missed ?? [], feedback: r.feedback });
-      if (r.energyUsed !== undefined) setEnergyUsed(r.energyUsed);
+      setBriefInfo({ score: r.briefScore ?? 0, coveredCount: r.coveredCount ?? 0, rubricSize: r.rubricSize ?? 0, feedback: r.feedback });
+      if (r.energyUsed !== undefined) {
+        track("energy_spent", { mission: state.mission.id, action: "generate", amount: r.energyUsed - energyUsed });
+        setEnergyUsed(r.energyUsed);
+      }
       if (r.patch) {
         setPatch(r.patch);
         setFiles(r.patch.files);
         setActiveFile(Object.keys(r.patch.files)[0] ?? "");
         say(r.patch.echoMessage);
         if (state.mission.type === "outage") {
-          say("[echo is offline. you're on your own for the rest of this shift.]");
-          toast("Echo went offline. Finish the job yourself.", "warning");
+          say("[echo is offline. finish what it started.]");
+          toast("Echo went offline mid-patch. Finish the job yourself.", "warning");
         }
       }
-      setPhase("review");
+      setVerdict(null);
+      setFlagged([]);
+      setCategory("");
+      setPhase(r.phase ?? "review");
       setTab("code");
     } catch (e) {
       setPhase("brief");
@@ -211,11 +282,57 @@ export function MissionScreen({
     setTab("echo");
     try {
       const r = await driver.echo(action, line, action === "why" ? flagged[flagged.length - 1]?.file : undefined);
+      track("energy_spent", { mission: state?.mission.id, action, amount: r.energyUsed - energyUsed });
+      if (action === "hint") track("hint_used", { mission: state?.mission.id });
       setEnergyUsed(r.energyUsed);
       say(r.message);
     } catch (e) {
       say(errText(e));
     }
+  }
+
+  // --- Hunt: verify Echo's claims against the docs -----------------------------------------------
+  const claims = patch?.claims ?? [];
+  const canSubmitVerify = claims.length > 0 && claims.every((c) => claimCalls.some((x) => x.id === c.id));
+  async function submitVerify() {
+    if (!canSubmitVerify) return;
+    setBusy(true);
+    try {
+      await driver.verify(claimCalls);
+      track("phase_completed", { mission: state?.mission.id, phase: "verify" });
+      setPhase("review");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // --- Reject path: re-brief Echo for a new patch (30 energy) -------------------------------------
+  async function rebrief() {
+    if (!canRebrief) return;
+    setBusy(true);
+    try {
+      const r = await driver.rebrief();
+      if (r.brief) setBrief(r.brief);
+      setRebriefs((n) => n + 1);
+      setFlagged([]);
+      setVerdict(null);
+      setCategory("");
+      setBriefInfo(null);
+      setPhase("brief");
+      setTab("brief");
+      say("fine. tell me again what done means.");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function addProof() {
+    if (files[PROOF_FILE] !== undefined) return setActiveFile(PROOF_FILE);
+    setFiles((f) => ({ ...f, [PROOF_FILE]: proofTemplate(f) }));
+    setActiveFile(PROOF_FILE);
   }
 
   // --- Phase 3: review --------------------------------------------------------------------------
@@ -247,15 +364,32 @@ export function MissionScreen({
     setDrawerOpen(true);
     setDrawerTab("tests");
     try {
-      const [{ runInSandbox }, tests] = await Promise.all([import("@underhood/sandbox"), driver.tests()]);
-      const out = await runInSandbox({ files, tests }, { onResult: (r) => setResults((x) => [...x, r]) });
-      setResults(out.results);
+      const [{ runInSandbox }, { tests, checks }] = await Promise.all([import("@underhood/sandbox"), driver.tests()]);
+      const source = Object.fromEntries(Object.entries(files).filter(([f]) => !isTest(f)));
+      const proofSrc = files[PROOF_FILE];
+      const out = await runInSandbox({ files: source, tests }, { onResult: (r) => setResults((x) => [...x, r]) });
+      // Hidden checks on what ships: never shown. They decide what production sees later.
+      const hidden = Object.keys(checks).length ? await runInSandbox({ files: source, tests: checks }) : null;
+      // Prove it with a test: the player's test should fail on Echo's patch and pass on the fix.
+      let proof: { failsOnPatch: boolean; passesOnShipped: boolean } | undefined;
+      let proofResults: typeof out.results = [];
+      if (canProve && proofSrc && /\b(?:it|test)\(/.test(proofSrc) && patch) {
+        const onShip = await runInSandbox({ files: source, tests: { [PROOF_FILE]: proofSrc } });
+        const onPatch = await runInSandbox({ files: patch.files, tests: { [PROOF_FILE]: proofSrc } });
+        proofResults = onShip.results.map((x) => ({ ...x, name: `proof: ${x.name}` }));
+        proof = {
+          failsOnPatch: !!onPatch.error || onPatch.results.some((x) => x.status === "fail"),
+          passesOnShipped: !onShip.error && onShip.results.length > 0 && onShip.results.every((x) => x.status === "pass"),
+        };
+      }
+      setResults([...out.results, ...proofResults]);
       setLogs(out.logs);
       setEvents(out.events);
       if (out.error) setRunError(out.error);
-      const r = await driver.deploy(out.results);
+      const r = await driver.deploy({ results: out.results, checks: hidden?.results ?? [], proof, eventCapHit: !!out.loopNeverFinished });
       track("phase_completed", { mission: state.mission.id, phase: "deploy", tests_passed: r.testsPassed });
-      toast(r.testsPassed ? "Deployed. All tests pass." : "Deployed with failing tests. The city noticed.", r.testsPassed ? "success" : "warning");
+      toast(r.testsPassed ? "Deployed. Acceptance tests pass." : "Deployed with failing tests. The city noticed.", r.testsPassed ? "success" : "warning");
+      if (proof) toast(r.proofValid ? "Proof holds: your test fails on Echo's patch and passes on yours." : "Your proof test didn't separate the two versions. It needs to fail on Echo's patch and pass on yours.", r.proofValid ? "success" : "warning");
       loadQuestions(await driver.questions());
       setPhase("own");
     } catch (e) {
@@ -267,6 +401,7 @@ export function MissionScreen({
 
   // --- Phase 5: ownership ------------------------------------------------------------------------
   const answeredAll = questions.length > 0 && questions.every((q) => {
+    if (q.kind === "delegated") return true;
     const a = answers.find((x) => x.id === q.id);
     return a && (a.order?.length || (a.text && a.text.trim().length >= 8) || a.choice !== undefined);
   });
@@ -278,6 +413,7 @@ export function MissionScreen({
       track("phase_completed", { mission, phase: "own", status: r.breakdown.status, total: r.breakdown.total });
       if (r.licenseEarned) track("license_earned", { mission, license: r.licenseEarned });
       if (r.incident) track("incident_fired", { mission });
+      if (r.reveal?.review) for (const f of r.reveal.flaws.length ? r.reveal.flaws : [{ category: "none" }]) track("review_correct", { mission, flaw_category: f.category, correct: r.reveal.review.verdictCorrect && r.reveal.review.categoryCorrect });
       setResult(r);
       setPhase("done");
     } catch (e) {
@@ -303,6 +439,7 @@ export function MissionScreen({
   const starter = state?.mission.starterFiles ?? {};
   const fileNames = useMemo(() => Object.keys(files), [files]);
   const briefReady = BRIEF_FIELDS.some((f) => brief[f.key].trim().length > 0);
+  const deployed = results.length > 0 || running;
 
   if (fatal)
     return (
@@ -327,9 +464,11 @@ export function MissionScreen({
       </main>
     );
 
-  const stepper = phase === "generate" ? "generate" : phase === "done" ? "done" : phase;
+  // Manual shows "Code" and Outage "Finish" while the player writes, then "Deploy" once it runs.
+  const stepper = phase === "deploy" && !deployed ? (manual ? "code" : type === "outage" ? "finish" : "deploy") : phase;
   primary.current =
     phase === "brief" ? () => briefReady && !busy && void submitBrief()
+    : phase === "verify" ? () => canSubmitVerify && !busy && void submitVerify()
     : phase === "review" ? () => canSubmitReview && !busy && void submitReview()
     : phase === "deploy" ? () => void deploy()
     : phase === "own" ? () => answeredAll && !busy && void submitOwnership()
@@ -344,7 +483,7 @@ export function MissionScreen({
           <h1 className="truncate text-[15px] font-semibold">{state.mission.title}</h1>
         </div>
         <div className="flex flex-1 justify-center">
-          <PhaseStepper current={stepper} skipped={manual ? ["generate", "review"] : []} />
+          <PhaseStepper current={stepper} phases={state.mission.phases} />
         </div>
         <EnergyGauge energy={energy} offline={echoOffline} />
         <Link href={exitHref} className="flex size-9 items-center justify-center rounded-md text-text-secondary hover:bg-bg-raised hover:text-text-primary" aria-label="Exit mission">
@@ -386,6 +525,7 @@ export function MissionScreen({
                   { id: "brief", label: "Brief" },
                   { id: "code", label: "Code", badge: phase === "review" ? <span className="size-1.5 rounded-full bg-brand-amber" aria-label="patch ready" /> : null },
                   { id: "echo", label: "Echo", disabled: manual },
+                  ...(hunt ? [{ id: "docs" as const, label: "Docs" }] : []),
                 ]}
               />
               <div className="min-h-0 flex-1 overflow-auto" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
@@ -400,7 +540,13 @@ export function MissionScreen({
                       }}
                     >
                       <p className="text-small text-text-secondary">
-                        {manual ? "Echo is locked for this mission. Plan it anyway: it's for you." : "Your brief is what Echo builds from. A vague brief gets vague code."}
+                        {manual
+                          ? "Echo is locked for this mission. Plan it anyway: it's for you."
+                          : state.mission.briefDraft && phase === "brief" && !rebriefs
+                            ? "We started a draft. It's thin: add one edge case, then send it. Echo builds from exactly what you write."
+                            : rebriefs
+                              ? "Echo's last patch didn't hold. Say what it got wrong, and what done means."
+                              : "Your brief is what Echo builds from. A vague brief gets vague code."}
                       </p>
                       {BRIEF_FIELDS.map((f) => (
                         <label key={f.key} className="block">
@@ -409,7 +555,7 @@ export function MissionScreen({
                             className="block min-h-[64px] w-full resize-y rounded-md border border-border-default bg-bg-surface px-3 py-2 text-body placeholder:text-text-muted focus:border-brand-amber focus:outline-none disabled:opacity-60"
                             placeholder={f.hint}
                             value={brief[f.key]}
-                            maxLength={1000}
+                            maxLength={BRIEF_FIELD_MAX}
                             disabled={phase !== "brief" || busy}
                             onChange={(e) => setBrief((b) => ({ ...b, [f.key]: e.target.value }))}
                           />
@@ -420,29 +566,30 @@ export function MissionScreen({
                           <p className="mb-2">
                             Brief score <span className="font-mono text-brand-amber">{briefInfo.score}</span>/100
                           </p>
-                          {briefInfo.covered.length > 0 && <p className="text-status-success">Covered: {briefInfo.covered.join(", ")}</p>}
-                          {briefInfo.missed.length > 0 && (
-                            <div className="text-text-secondary">
-                              <p>Missed:</p>
-                              <ul className="list-disc pl-5">
-                                {briefInfo.missed.map((m) => (
-                                  <li key={m.label}>
-                                    {m.label}
-                                    {m.note ? <span className="text-text-subtle"> · {m.note}</span> : null}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
+                          <p className="text-text-secondary">
+                            Your brief covered <span className="font-mono text-text-primary">{briefInfo.coveredCount}</span> of {briefInfo.rubricSize} things this mission cares about. Which ones is for you to work out.
+                          </p>
                           {briefInfo.feedback && <p className="mt-2 text-text-primary">{briefInfo.feedback}</p>}
                         </div>
                       )}
                       {phase === "brief" && (
                         <div className="flex items-center justify-between">
                           <span className="text-small text-text-subtle">{manual ? "" : `Generating costs ${ENERGY.generate} energy.`}</span>
-                          <Button type="submit" disabled={!briefReady || busy}>
-                            {manual ? "Start coding" : "Send to Echo"}
-                          </Button>
+                          <span className="flex gap-2">
+                            {state.mission.briefDraft && !manual && !rebriefs && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => void submitBrief({ goal: "", constraints: "", edgeCases: "", doneWhen: "" })}
+                              >
+                                Skip, let Echo guess
+                              </Button>
+                            )}
+                            <Button type="submit" disabled={(!briefReady && !state.mission.briefDraft) || busy}>
+                              {manual ? "Start coding" : "Send to Echo"}
+                            </Button>
+                          </span>
                         </div>
                       )}
                     </form>
@@ -460,9 +607,9 @@ export function MissionScreen({
                         ))}
                       </div>
                     )}
-                    {phase === "review" && patch ? (
+                    {(phase === "review" || phase === "verify") && patch ? (
                       <div className="min-h-0 flex-1 overflow-auto">
-                        <ReviewDiff before={starter[activeFile] ?? ""} after={patch.files[activeFile] ?? ""} file={activeFile} flagged={flagged} onToggle={toggleFlag} disabled={busy} />
+                        <ReviewDiff before={starter[activeFile] ?? ""} after={patch.files[activeFile] ?? ""} file={activeFile} flagged={flagged} onToggle={phase === "review" ? toggleFlag : undefined} disabled={busy} />
                       </div>
                     ) : phase === "brief" || phase === "generate" ? (
                       <div className="min-h-0 flex-1">
@@ -481,8 +628,22 @@ export function MissionScreen({
                         />
                       </div>
                     )}
+                    {phase === "verify" && (
+                      <div className="max-h-[50%] space-y-3 overflow-auto border-t border-border-default bg-bg-surface p-4">
+                        <p className="text-small text-text-secondary">
+                          Echo cites these as facts. Check each one in the <button type="button" className="text-data-cyan underline underline-offset-2" onClick={() => setTab("docs")}>Docs</button> tab before you review the patch.
+                        </p>
+                        <VerifyClaims claims={claims} calls={claimCalls} onChange={setClaimCalls} disabled={busy} />
+                        <div className="flex justify-end">
+                          <Button size="sm" disabled={!canSubmitVerify || busy} onClick={() => void submitVerify()}>
+                            Done verifying
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                     {phase === "review" && (
                       <div className="space-y-3 border-t border-border-default bg-bg-surface p-4">
+                        {patch && <TrustMeter confidence={patch.confidence} />}
                         <div className="flex items-center gap-2">
                           <Button variant={verdict === "approve" ? "primary" : "secondary"} size="sm" aria-pressed={verdict === "approve"} onClick={() => setVerdict("approve")}>
                             <ThumbsUp size={14} /> Approve
@@ -523,15 +684,42 @@ export function MissionScreen({
                       </div>
                     )}
                     {phase === "deploy" && (
-                      <div className="flex items-center justify-between border-t border-border-default bg-bg-surface p-4">
-                        <span className="text-small text-text-secondary">{manual ? "Write it, then deploy. The tests run in your browser." : "Fix what you flagged, or ship it as is."}</span>
-                        <Button onClick={() => void deploy()} disabled={running}>
-                          {running ? <Cube size={16} pulse label="Running" /> : <Rocket size={16} />} Deploy
-                        </Button>
+                      <div className="space-y-3 border-t border-border-default bg-bg-surface p-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-small text-text-secondary">
+                            {manual
+                              ? "Write it, then deploy. The tests run in your browser."
+                              : type === "outage"
+                                ? "Echo dropped mid-patch. Finish it, then deploy. What ships is what runs tonight."
+                                : verdict === "reject"
+                                  ? "You rejected it, so it's yours. Fix it by hand, or re-brief Echo for a new patch."
+                                  : "Approved. Deploy it as is."}
+                          </span>
+                          <Button onClick={() => void deploy()} disabled={running || busy}>
+                            {running ? <Cube size={16} pulse label="Running" /> : <Rocket size={16} />} Deploy
+                          </Button>
+                        </div>
+                        {(canProve || canRebrief) && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {canProve && (
+                              <Button variant="secondary" size="sm" onClick={addProof} disabled={running}>
+                                <FlaskConical size={14} /> {files[PROOF_FILE] !== undefined ? "Open proof test" : "Prove it with a test"}
+                              </Button>
+                            )}
+                            {canRebrief && (
+                              <Button variant="echo" size="sm" onClick={() => void rebrief()} disabled={running || busy}>
+                                <RefreshCw size={14} /> Re-brief Echo · {ENERGY.generate}
+                              </Button>
+                            )}
+                            {canProve && <span className="text-small text-text-subtle">A test that fails on Echo&apos;s patch and passes on your fix earns up to {10} review points.</span>}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 )}
+
+                {tab === "docs" && <DocsPanel />}
 
                 {tab === "echo" && (
                   <div className="flex h-full flex-col">

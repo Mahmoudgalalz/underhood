@@ -1,12 +1,14 @@
 /**
  * Sandbox suite in headless Chromium: bundles the real worker, runs it through runInSandbox in a
- * page, and checks mission 2 (solution passes, each flawed variant fails, under 2 s), network
+ * page, and checks mission 2 (solution passes everything; each flawed variant passes the visible
+ * acceptance tests and fails a hidden detector; under 2 s), network
  * lockdown, and the hard stop on an infinite loop.
  */
 import { build } from "esbuild";
 import { createServer } from "node:http";
 import { chromium } from "playwright";
 import { missionContent } from "@underhood/content/server";
+import { generateDrill } from "../../game/src/drills";
 
 const bundle = async (entry: string) =>
   (await build({ entryPoints: [entry], bundle: true, format: "esm", write: false, platform: "browser", target: "es2022" })).outputFiles[0]!.text;
@@ -37,22 +39,42 @@ const check = (ok: boolean, msg: string) => {
 };
 
 const t0 = Date.now();
-const sol = await run({ files: m2.solutionFiles, tests: m2.tests });
-check(sol.results.length === 4 && sol.results.every((r: any) => r.status === "pass"), `mission 2 solution passes (${sol.results.filter((r: any) => r.status === "pass").length}/${sol.results.length})`);
+const all = { ...m2.tests, ...m2.detectors };
+const sol = await run({ files: m2.solutionFiles, tests: all });
+const total = Object.values(all).join("\n").match(/\bit\(/g)!.length;
+check(sol.results.length === total && sol.results.every((r: any) => r.status === "pass"), `mission 2 solution passes (${sol.results.filter((r: any) => r.status === "pass").length}/${sol.results.length})`);
 for (const v of m2.patchVariants) {
-  const out = await run({ files: v.files, tests: m2.tests });
-  const failed = out.results.filter((r: any) => r.status === "fail").length;
-  check(v.flaws.length ? failed > 0 : failed === 0, `mission 2 ${v.id} (${v.flaws.join(", ") || "clean"}): ${failed} failing`);
+  const acc = await run({ files: v.files, tests: m2.tests });
+  const det = await run({ files: v.files, tests: m2.detectors });
+  const accFailed = acc.results.filter((r: any) => r.status === "fail").length;
+  const detFailed = det.results.filter((r: any) => r.status === "fail").length;
+  check(accFailed === 0 && (v.flaws.length ? detFailed > 0 : detFailed === 0), `mission 2 ${v.id} (${v.flaws.join(", ") || "clean"}): acceptance ${accFailed} failing, detectors ${detFailed} failing`);
 }
+const runs = 1 + 2 * m2.patchVariants.length;
 const elapsed = Date.now() - t0;
-check(elapsed < 2000 * (m2.patchVariants.length + 1), `mission 2 runs: ${elapsed} ms total, ${Math.round(elapsed / (m2.patchVariants.length + 1))} ms per run`);
+check(elapsed < 2000 * runs, `mission 2 runs: ${elapsed} ms total, ${Math.round(elapsed / runs)} ms per run`);
 check(sol.events.length > 0 && sol.events.every((e: any) => ["stack", "micro", "macro"].includes(e.queue)), `trace events streamed (${sol.events.length})`);
 
 // Every mission's reference solution passes in a real browser (catches browser-only quirks).
 for (const m of missionContent) {
-  const out = await run({ files: m.solutionFiles, tests: m.tests });
+  const out = await run({ files: m.solutionFiles, tests: { ...m.tests, ...m.detectors } });
   const bad = out.results.filter((r: any) => r.status !== "pass");
   check(out.results.length > 0 && bad.length === 0, `${m.id} solution passes in Chromium${bad.length ? `: ${bad.map((r: any) => `${r.name} (${r.error})`).join("; ")}` : ""}`);
+}
+
+// Order drills: the browser's real output agrees with the generator's model (drills-check.ts runs 240 in Node).
+{
+  let agree = 0;
+  const wrong: string[] = [];
+  for (const difficulty of [1, 2, 3] as const)
+    for (let i = 0; i < 10; i++) {
+      const seed = (Math.imul(i + 101, 2654435761) ^ difficulty) >>> 0;
+      const d = generateDrill(seed, difficulty);
+      const out = await run({ files: { "main.ts": d.code }, entry: "main.ts" });
+      if (out.logs.join(" ") === d.answer.join(" ")) agree++;
+      else wrong.push(`seed ${seed}/${difficulty}: model ${d.answer.join(" ")}, Chromium ${out.logs.join(" ")}`);
+    }
+  check(!wrong.length, `order drills match Chromium (${agree}/30)${wrong.length ? `: ${wrong.join("; ")}` : ""}`);
 }
 
 const net = await run({ files: { "m.ts": "export function main() { console.log(typeof fetch, typeof XMLHttpRequest, typeof WebSocket, typeof indexedDB); }" }, entry: "m.ts" });

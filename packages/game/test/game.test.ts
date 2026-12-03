@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getMission, flaws } from "@underhood/content/server";
-import { breakdown, diffLines, finish, gradeBrief, gradeOwnership, publicQuestions, rankFor, runBrief, scoreReview, specText, tierFor, type Grader, type GradeTask } from "../src/index";
+import { breakdown, diffLines, finish, flawsFromChecks, gradeBrief, gradeOwnership, looksLikeKeywordList, pickVariant, publicQuestions, rankFor, runBrief, scoreReview, settle, specText, tierFor, verifyShare, type Grader, type GradeTask } from "../src/index";
 
 test("brief tiers", () => {
   assert.equal(tierFor(0), "low");
@@ -31,16 +31,31 @@ test("review scoring", () => {
 });
 
 test("pass, master, xp", () => {
-  const full = breakdown({ manual: false, brief: 20, review: 35, testsPassed: true, ownership: 30, energyUsed: 30 });
+  const a = (brief: number, review: number, ownership: number, testsPassed = true, energyUsed = 30) =>
+    breakdown({ type: "assisted", share: { brief: brief / 20, review: review / 35, ownership: ownership / 30 }, testsPassed, energyUsed });
+  const full = a(20, 35, 30);
   assert.deepEqual([full.total, full.status, full.xp], [100, "mastered", 114]);
-  const pass = breakdown({ manual: false, brief: 10, review: 20, testsPassed: true, ownership: 20, energyUsed: 100 });
+  const pass = a(10, 20, 20, true, 100);
   assert.deepEqual([pass.total, pass.status], [65, "passed"]);
-  const lowOwn = breakdown({ manual: false, brief: 20, review: 35, testsPassed: true, ownership: 20, energyUsed: 30 });
-  assert.equal(lowOwn.status, "passed", "80+ total but ownership < 24 is not mastered");
-  const fail = breakdown({ manual: false, brief: 0, review: 0, testsPassed: false, ownership: 30, energyUsed: 30 });
-  assert.equal(fail.status, "failed");
-  const manual = breakdown({ manual: true, brief: null, review: null, testsPassed: true, ownership: 30, energyUsed: 0 });
-  assert.deepEqual([manual.total, manual.status], [100, "mastered"]);
+  assert.equal(a(20, 35, 20).status, "passed", "80+ total but ownership < 24 is not mastered");
+  assert.equal(a(0, 0, 30, false).status, "failed");
+  const manual = breakdown({ type: "manual", share: { ownership: 1 }, testsPassed: true, energyUsed: 0 });
+  assert.deepEqual([manual.total, manual.status, manual.parts.deploy, manual.parts.ownership], [100, "mastered", 40, 60]);
+  const stale = breakdown({ type: "assisted", share: { brief: 1, review: 1, ownership: 1 }, testsPassed: true, energyUsed: 30, fresh: false });
+  assert.equal(stale.status, "passed", "a run on an already-seen patch can't be Mastered");
+  for (const t of ["assisted", "hunt", "outage", "manual"] as const) {
+    const b = breakdown({ type: t, share: { brief: 1, verify: 1, review: 1, finish: 1, ownership: 1 }, testsPassed: true, energyUsed: 0 });
+    assert.equal(b.total, 100, `${t} weights sum to 100`);
+  }
+});
+
+test("pending parts count in full until production settles them", () => {
+  const b = breakdown({ type: "assisted", share: { brief: 1, review: 0, ownership: 1 }, testsPassed: true, energyUsed: 30, pending: ["review"] });
+  assert.equal(b.parts.review, 35);
+  assert.equal(b.status, "mastered");
+  const s = settle(b, { review: 0 });
+  assert.equal(s.lost, 35);
+  assert.deepEqual([s.breakdown.total, s.breakdown.status, s.breakdown.pending.length], [65, "passed", 0]);
 });
 
 test("brief grading picks the tier's patch", async () => {
@@ -55,6 +70,8 @@ test("brief grading picks the tier's patch", async () => {
   assert.equal(good.briefScore, 100);
   assert.equal(good.variant.tier, "high");
   assert.ok(!("flaws" in good.patch), "client payload has no flaw ids");
+  assert.ok(!("covered" in good), "only the count of covered items is returned");
+  assert.equal(good.coveredCount, 4);
   const g = await gradeBrief(m.briefRubric, { goal: "make it wait for all of them", constraints: "", edgeCases: "", doneWhen: "" });
   assert.deepEqual(g.covered, ["waits-all"]);
 });
@@ -82,8 +99,73 @@ test("finish: full mission flow scores", async () => {
   assert.equal(r.breakdown.ownership, 30);
   assert.equal(r.breakdown.total, 90);
   assert.equal(r.breakdown.status, "mastered");
-  assert.equal(r.approvedFlawed, false);
   assert.equal(r.reveal?.flaws[0]?.id, "async-foreach");
+  assert.equal(r.replay?.better?.flawCount, 0, "brief replay shows the clean high-tier patch");
+});
+
+test("an approval is pending: nothing about the patch is revealed", async () => {
+  const m = getMission("m2-forgotten-await")!;
+  const r = await finish(m, { briefScore: 50, variantId: "m2-mid", review: { verdict: "approve", lines: [] }, testsPassed: true, answers: [], energyUsed: 30 }, flaws);
+  assert.deepEqual(r.breakdown.pending, ["review"]);
+  assert.equal(r.breakdown.review, 35);
+  assert.equal(r.settleParts.review, 0);
+  assert.equal(r.reveal, null);
+  assert.equal(r.replay, null);
+});
+
+test("prove it with a test adds review points on a reject", async () => {
+  const m = getMission("m2-forgotten-await")!;
+  const base = { briefScore: 50, variantId: "m2-mid", review: { verdict: "reject" as const, category: "other", lines: [] }, testsPassed: true, answers: [], energyUsed: 30 };
+  const without = await finish(m, base, flaws);
+  const withProof = await finish(m, { ...base, proofValid: true }, flaws);
+  assert.equal(without.breakdown.review, 20);
+  assert.equal(withProof.breakdown.review, 30);
+});
+
+test("delegated questions: a held license answers its question", async () => {
+  const m = getMission("m2-forgotten-await")!;
+  const pub = publicQuestions(m.ownershipQuestions, ["event-loop-order"]);
+  assert.equal(pub.find((q) => q.id === "q-order")!.kind, "delegated");
+  const r = await finish(m, { briefScore: 0, variantId: "m2-high", review: { verdict: "approve", lines: [] }, testsPassed: true, answers: [], energyUsed: 30, licenses: ["event-loop-order"] }, flaws);
+  assert.deepEqual(r.delegated, ["event-loop-order"]);
+  assert.equal(r.ownership.find((q) => q.id === "q-order")!.credit, 1);
+});
+
+test("hunt: verify scores Echo's claims; outage: finish is pending", async () => {
+  const hunt = getMission("m4-silent-failure")!;
+  const low = hunt.patchVariants.find((v) => v.id === "m4-low")!;
+  assert.equal(verifyShare(low, [{ id: "delay", real: false }, { id: "rejects", real: true }]), 1);
+  assert.equal(verifyShare(low, [{ id: "delay", real: true }]), 0);
+  const out = await finish(getMission("m7-retry-storm")!, { briefScore: 100, variantId: "m7-high", review: null, testsPassed: true, answers: [], energyUsed: 30, checks: { passed: 1, total: 2 } }, flaws);
+  assert.deepEqual(out.breakdown.pending, ["finish"]);
+  assert.equal(out.settleParts.finish, 18);
+});
+
+test("retries prefer an unseen patch; adaptive echo leans on missed categories", () => {
+  const m = getMission("m2-forgotten-await")!;
+  const first = pickVariant(m, "mid", "a");
+  assert.equal(first.fresh, true);
+  const again = pickVariant(m, "mid", "a", { seen: ["m2-mid"] });
+  assert.notEqual(again.variant.id, "m2-mid");
+  assert.equal(again.fresh, true);
+  const all = pickVariant(m, "mid", "a", { seen: m.patchVariants.map((v) => v.id) });
+  assert.equal(all.fresh, false);
+  // m6: two flawed low/mid variants; with a heavy race-condition miss count the flawed one dominates
+  const m6 = getMission("m6-double-charge")!;
+  let flawed = 0;
+  for (let i = 0; i < 50; i++) if (pickVariant(m6, "high", `s${i}`, { misses: { "race-condition": 50 }, flaws }).variant.flaws.length) flawed++;
+  assert.ok(flawed === 0 || flawed > 25);
+});
+
+test("hidden checks map back to flaws", () => {
+  const m = getMission("m2-forgotten-await")!;
+  assert.deepEqual(flawsFromChecks(m, ["waits for every delivery before resolving"], flaws), ["async-foreach"]);
+  assert.deepEqual(flawsFromChecks(m, [], flaws), []);
+});
+
+test("keyword lists are spotted", () => {
+  assert.equal(looksLikeKeywordList({ goal: "wait, all, order, parallel", constraints: "reject, fail, error", edgeCases: "", doneWhen: "" }), true);
+  assert.equal(looksLikeKeywordList({ goal: "Ship every package at the same time and wait for all of them", constraints: "Keep the order the ids came in", edgeCases: "One failed delivery rejects the batch", doneWhen: "" }), false);
 });
 
 test("diff", () => {
@@ -102,7 +184,7 @@ test("the grader gets the task and the spec as context", async () => {
   const r = await runBrief(m, { goal: "share requests per key", constraints: "", edgeCases: "", doneWhen: "" }, "seed", grader);
   assert.equal(r.briefScore, 50);
   assert.equal(r.feedback, "tighten the failure case");
-  assert.equal(r.missed[0]!.note, `note ${m.briefRubric[2]!.id}`);
+  assert.equal(r.coveredCount, 2);
   assert.equal(seen[0]!.kind, "brief");
   assert.match(seen[0]!.context!, /Requirements:\n- \[R1 · requirements\] Given several callers/);
 });

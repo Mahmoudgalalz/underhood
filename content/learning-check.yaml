@@ -1,0 +1,76 @@
+# The learning check: five ownership-style questions, asked once before mission 1 and again
+# after mission 8. Same questions both times; the change in score is the learning measure
+# (docs/ANALYTICS.md). Auto-graded in the browser: keep every question predict-order or
+# multiple-choice. Answers are public, so don't reuse these in missions or the exam.
+title: Quick check
+intro: Five questions, about two minutes. No Echo, no penalty. We ask the same five after mission 8 so you can see what changed.
+preAfterMission: 0
+postAfterMission: 8
+questions:
+  - id: lc-order
+    topic: event-loop order
+    kind: predict-order
+    prompt: In what order does the console print?
+    code: |
+      console.log("A");
+      setTimeout(() => console.log("B"), 0);
+      Promise.resolve().then(() => console.log("C"));
+      console.log("D");
+    options: ["A", "B", "C", "D"]
+    answer: ["A", "D", "C", "B"]
+
+  - id: lc-all
+    topic: promise combinators
+    kind: multiple-choice
+    prompt: fetchUser(2) rejects after 50 ms. The others resolve after 100 ms and 200 ms. What does this line do?
+    code: |
+      const users = await Promise.all([fetchUser(1), fetchUser(2), fetchUser(3)]);
+    choices:
+      - It resolves with the two users that loaded, and skips the failed one.
+      - It rejects after about 50 ms with fetchUser(2)'s error.
+      - It waits the full 200 ms, then rejects.
+      - It resolves with [user1, undefined, user3].
+    answer: 1
+
+  - id: lc-pool
+    topic: bounded concurrency
+    kind: multiple-choice
+    prompt: You need to send 1,000 emails. The provider allows 5 requests at a time and rejects the rest. Which approach fits?
+    choices:
+      - "for (const e of emails) await send(e): one at a time."
+      - "await Promise.all(emails.map(send))"
+      - Five workers that each take the next email when their current send finishes.
+      - "emails.forEach(async (e) => await send(e))"
+    answer: 2
+
+  - id: lc-reject
+    topic: unhandled rejection
+    kind: multiple-choice
+    prompt: db.insert() returns a promise, and this time it rejects. What happens?
+    code: |
+      async function save(order) {
+        try {
+          db.insert(order);
+        } catch (err) {
+          log(err);
+        }
+      }
+    choices:
+      - The catch block logs the error.
+      - Nothing is logged. The rejection escapes the try/catch and goes unhandled.
+      - save() throws before it returns.
+      - The insert is retried once, then logged.
+    answer: 1
+
+  - id: lc-block
+    topic: blocking the loop
+    kind: predict-order
+    prompt: The while loop keeps the thread busy for 200 ms. In what order does the console print?
+    code: |
+      setTimeout(() => console.log("timer"), 0);
+      const start = Date.now();
+      while (Date.now() - start < 200) {}
+      console.log("loop done");
+      Promise.resolve().then(() => console.log("micro"));
+    options: ["timer", "loop done", "micro"]
+    answer: ["loop done", "micro", "timer"]

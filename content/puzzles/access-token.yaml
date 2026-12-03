@@ -1,0 +1,13 @@
+id: access-token
+file: token.ts
+code: |
+  let refreshing: Promise<string> | null = null;
+
+  export function accessToken(): Promise<string> {
+    refreshing ??= api.refreshToken().finally(() => (refreshing = null));
+    return refreshing;
+  }
+flaws:
+  - flaw: rmw-race
+    mutation: { kind: replace, from: "refreshing ??= ", to: "refreshing = " }
+    why: "Every caller starts its own refresh, and each new token revokes the last, so parallel requests fail at random."
