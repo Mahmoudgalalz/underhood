@@ -8,6 +8,7 @@ import {
   dailyNumber,
   dailyShareText,
   dailyStreak,
+  freezesLeft,
   dayKey,
   isoWeek,
   msToNextDay,
@@ -90,17 +91,18 @@ test("days and puzzle numbers", () => {
 });
 
 test("streak: consecutive days, today optional, 2 freezes a month", () => {
-  assert.deepEqual(dailyStreak([], 20261210), { streak: 0, freezesUsed: 0 });
+  assert.deepEqual(dailyStreak([], 20261210), { streak: 0, freezesUsed: 0, frozen: [] });
   assert.equal(dailyStreak([20261208, 20261209, 20261210], 20261210).streak, 3);
   assert.equal(dailyStreak([20261208, 20261209], 20261210).streak, 2, "today not played yet");
   // One missed day is bridged by a freeze.
-  assert.deepEqual(dailyStreak([20261205, 20261206, 20261208], 20261208), { streak: 3, freezesUsed: 1 });
+  assert.deepEqual(dailyStreak([20261205, 20261206, 20261208], 20261208), { streak: 3, freezesUsed: 1, frozen: [20261207] });
   // Three missed days in one month: only two freezes.
   assert.equal(dailyStreak([20261201, 20261203, 20261205, 20261207, 20261208], 20261208).streak, 4);
   // Freezes reset with the calendar month.
+  assert.equal(freezesLeft(dailyStreak([20261205, 20261206, 20261208], 20261208).frozen, 20261208), 1);
   assert.equal(dailyStreak([20261128, 20261130, 20261202, 20261204, 20261205], 20261205).streak, 5);
   // A long gap ends it, and the freezes spent inside that gap aren't counted.
-  assert.deepEqual(dailyStreak([20261201, 20261209, 20261210], 20261210), { streak: 2, freezesUsed: 0 });
+  assert.deepEqual(dailyStreak([20261201, 20261209, 20261210], 20261210), { streak: 2, freezesUsed: 0, frozen: [] });
 });
 
 test("daily scoring and share text", () => {

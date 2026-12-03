@@ -29,30 +29,34 @@ export const msToNextDay = (now: Date = new Date()) => Date.UTC(now.getUTCFullYe
  * Consecutive days played up to today. Today not played yet doesn't break it. A missed day is
  * bridged by a freeze while its calendar month has freezes left; bridged days don't count.
  */
-export function dailyStreak(played: Iterable<number>, today: number): { streak: number; freezesUsed: number } {
+export function dailyStreak(played: Iterable<number>, today: number): { streak: number; freezesUsed: number; frozen: number[] } {
   const set = new Set(played);
-  if (!set.size) return { streak: 0, freezesUsed: 0 };
+  if (!set.size) return { streak: 0, freezesUsed: 0, frozen: [] };
   const first = Math.min(...set);
   const used = new Map<number, number>();
   let streak = 0;
-  let freezes = 0;
-  let pending = 0; // freezes spent on the current gap, refunded if the streak ends inside it
+  const frozen: number[] = [];
+  let pending: number[] = []; // days bridged in the current gap, refunded if the streak ends inside it
   let d = set.has(today) ? today : addDays(today, -1);
   while (d >= first) {
     if (set.has(d)) {
       streak++;
-      pending = 0;
+      frozen.push(...pending);
+      pending = [];
     } else {
       const month = Math.floor(d / 100);
       if ((used.get(month) ?? 0) >= FREEZES_PER_MONTH) break;
       used.set(month, (used.get(month) ?? 0) + 1);
-      freezes++;
-      pending++;
+      pending.push(d);
     }
     d = addDays(d, -1);
   }
-  return { streak, freezesUsed: freezes - pending };
+  return { streak, freezesUsed: frozen.length, frozen };
 }
+
+/** Freezes still available in `today`'s calendar month. */
+export const freezesLeft = (frozen: number[], today: number) =>
+  Math.max(0, FREEZES_PER_MONTH - frozen.filter((d) => Math.floor(d / 100) === Math.floor(today / 100)).length);
 
 export type DailyOutcome = { tries: number; correct: boolean; categoryCorrect: boolean };
 

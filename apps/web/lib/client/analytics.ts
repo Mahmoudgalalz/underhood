@@ -43,7 +43,10 @@ export type AnalyticsEvent =
   | "patch_verdict"
   | "incident_fired"
   | "incident_traced"
-  | "license_earned";
+  | "license_earned"
+  | "daily_answered"
+  | "daily_shared"
+  | "gauntlet_finished";
 
 export function track(event: AnalyticsEvent, properties: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
