@@ -295,22 +295,23 @@ export function MissionScreen({
         const rows = (starter[first] ?? "").split("\n").length + (p.files[first] ?? "").split("\n").length;
         if (prefersReducedMotion()) land();
         else {
-          afterTyping.current = land;
+          let landed = false;
+          afterTyping.current = () => {
+            if (landed) return;
+            landed = true;
+            window.clearInterval(id);
+            land();
+          };
+          let n = 0;
           setTypedRows(0);
           const per = Math.max(1, Math.round(echoSpeed));
           const id = window.setInterval(() => {
-            setTypedRows((n) => {
-              if (n === undefined) {
-                window.clearInterval(id);
-                return n;
-              }
-              if (n + per >= rows) {
-                window.clearInterval(id);
-                window.setTimeout(() => afterTyping.current(), 250);
-                return rows;
-              }
-              return n + per;
-            });
+            n = Math.min(rows, n + per);
+            setTypedRows(n);
+            if (n >= rows) {
+              window.clearInterval(id);
+              window.setTimeout(() => afterTyping.current(), 250);
+            }
           }, 45);
         }
       } else setPhase(next);
@@ -322,10 +323,7 @@ export function MissionScreen({
       setBusy(false);
     }
   }
-  function skipTyping() {
-    afterTyping.current();
-    afterTyping.current = () => {};
-  }
+  const skipTyping = () => afterTyping.current();
 
   // --- Echo actions ----------------------------------------------------------------------------
   async function askEcho(action: "why" | "hint", line?: number) {

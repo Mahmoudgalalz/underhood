@@ -77,9 +77,9 @@ export function ReportProblem() {
         title="Report a problem"
         className={cx(
           "fixed z-[var(--uh-z-toast)] flex items-center border border-border-default bg-bg-raised/90 text-small text-text-secondary backdrop-blur hover:border-border-strong hover:text-text-primary",
-          // Game screens: a slim tab on the right edge, clear of the HUD, the console bar and the dev tools.
+          // Game screens: a slim tab on the right edge, level with the (mostly empty) tab row, clear of every action button.
           small
-            ? "right-0 bottom-[calc(var(--uh-dock)+96px)] h-9 w-7 justify-center rounded-l-md border-r-0"
+            ? "right-0 top-[114px] h-9 w-7 justify-center rounded-l-md border-r-0"
             : "group right-4 bottom-[calc(var(--uh-dock)+16px)] h-8 rounded-md px-2 transition-colors duration-[var(--uh-duration-fast)]",
         )}
       >
