@@ -16,10 +16,10 @@
   body { font-family: var(--uh-font-body); font-size: var(--uh-text-body-size); line-height: var(--uh-text-body-line); -webkit-font-smoothing: antialiased; }
   :focus-visible { outline: 2px solid var(--uh-color-brand-amber); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   }
   /* The Settings toggle, for players who want it regardless of the OS setting. */
-  html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
 @keyframes uh-spin { to { transform: rotate(360deg); } }
@@ -27,3 +27,10 @@
 @keyframes uh-in { from { opacity: 0; transform: translateY(4px); } }
 @keyframes uh-light-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--uh-color-brand-amber) 25%, transparent); } }
 @keyframes uh-dot { 50% { opacity: 0.3; } }
+/* Landing: the hero street and the shift HUD. */
+@keyframes uh-drive { from { transform: translateX(-120px); } to { transform: translateX(1560px); } }
+@keyframes uh-spark { 0%, 100% { opacity: 0.15; } 8% { opacity: 1; } 12% { opacity: 0.2; } 18% { opacity: 0.9; } }
+@keyframes uh-bob { 50% { transform: translateY(-8px); } }
+@keyframes uh-xp-float { from { opacity: 0; transform: translateY(6px); } 20% { opacity: 1; } to { opacity: 0; transform: translateY(-18px); } }
+@keyframes uh-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes uh-blink { 50% { opacity: 0; } }
