@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { track } from "@/lib/client/analytics";
+import { recordRef, track } from "@/lib/client/analytics";
 import { getTurnstileToken } from "@/lib/client/turnstile";
 import { Wordmark } from "../shell/Wordmark";
 import { buttonClass } from "../ui/Button";
@@ -10,7 +10,7 @@ import { ShiftHud } from "./shift";
 
 /** Fires landing_viewed once per page view. */
 export function LandingViewed() {
-  useEffect(() => track("landing_viewed", { referrer: document.referrer || undefined }), []);
+  useEffect(() => track("landing_viewed", { referrer: document.referrer || undefined, ref: recordRef() }), []);
   return null;
 }
 

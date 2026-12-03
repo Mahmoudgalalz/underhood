@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Check, Star } from "lucide-react";
+import Link from "next/link";
+import { badges, TIER_LABEL } from "@underhood/content/badges";
+import { rankTitle } from "@underhood/game";
 import { getProfile } from "@/lib/profile";
-import { RankChip } from "@/components/ui/Game";
+import { getBadgeStats, rarityLine } from "@/lib/badge-stats";
+import { RankChip, XPBar } from "@/components/ui/Game";
 import { LicenseBadge } from "@/components/game/LicenseBadge";
+import { BadgeFrame, frameKind, TierLabel } from "@/components/game/BadgeFrame";
 import { Wordmark } from "@/components/shell/Wordmark";
 import { buttonClass } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
@@ -15,14 +20,15 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
   const p = await getProfile(handle.toLowerCase());
   if (!p) return { title: "Not on the map · Underhood" };
   const earned = p.licenses.filter((l) => l.state !== "locked").length;
-  const description = `${p.rank[0]!.toUpperCase()}${p.rank.slice(1)} · ${p.xp} XP · ${earned} license${earned === 1 ? "" : "s"} on Underhood.`;
+  const description = `${rankTitle(p.level.rank)} · Level ${p.level.level} · ${earned} license${earned === 1 ? "" : "s"} · ${p.badges.length} badge${p.badges.length === 1 ? "" : "s"} on Underhood.`;
   return { title: `${p.handle} · Underhood`, description, openGraph: { title: `${p.handle} on Underhood`, description, images: [{ url: "/og.png", width: 1200, height: 630 }] } };
 }
 
 export default async function ProfilePage({ params }: { params: Promise<{ handle: string }> }) {
   const { handle } = await params;
-  const p = await getProfile(handle.toLowerCase());
+  const [p, stats] = await Promise.all([getProfile(handle.toLowerCase()), getBadgeStats()]);
   if (!p) notFound();
+  const owned = new Map(p.badges.map((b) => [b.id, b.earnedAt]));
   const accuracy = p.reviews.total ? Math.round((p.reviews.correct / p.reviews.total) * 100) : null;
   const done = p.missions.filter((m) => m.status === "passed" || m.status === "mastered").length;
   return (
@@ -40,9 +46,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
           </div>
           <div>
             <h1 className="font-display text-display-sm font-semibold">{p.handle}</h1>
-            <div className="mt-2 flex items-center gap-3">
-              <RankChip rank={p.rank} />
-              <span className="font-mono text-small text-text-secondary">{p.xp} XP</span>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <RankChip rank={p.level.rank} />
+              <span className="font-mono text-small text-text-primary">Lv {p.level.level}</span>
+              <XPBar value={p.level.next ? p.xp - p.level.floor : 1} max={p.level.next ? p.level.next - p.level.floor : 1} width={96} />
+              <span className="font-mono text-small text-text-secondary tabular-nums">{p.xp} XP</span>
               <span className="text-small text-text-subtle">on shift since {new Date(p.joined).toLocaleDateString("en", { month: "short", year: "numeric" })}</span>
             </div>
           </div>
@@ -61,11 +69,74 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
               <li key={l.id} className="flex items-center gap-3">
                 <LicenseBadge state={l.state} label={l.name} size={48} />
                 <div>
-                  <p className={cx("font-semibold", l.state === "locked" && "text-text-subtle")}>{l.name}</p>
+                  {l.state === "locked" ? (
+                    <p className="font-semibold text-text-subtle">{l.name}</p>
+                  ) : (
+                    <Link href={`/u/${p.handle}/license/${l.id}`} className="font-semibold underline-offset-4 hover:underline">
+                      {l.name}
+                    </Link>
+                  )}
                   <p className="text-small text-text-secondary">{l.state === "locked" ? "Not yet proven" : l.state === "delegated" ? "Delegated to Echo" : "Earned"}</p>
                 </div>
               </li>
             ))}
+          </ul>
+        </section>
+
+        {p.certificates.length > 0 && (
+          <section className="rounded-lg border border-border-default bg-bg-surface p-6">
+            <h2 className="mb-4 font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">certificates</h2>
+            <ul className="divide-y divide-border-default">
+              {p.certificates.map((c) => (
+                <li key={c.id} className="flex items-center justify-between py-2.5">
+                  <span className={cx(c.revoked && "text-text-subtle line-through")}>Underhood Certified: {c.districtName}</span>
+                  <Link href={`/verify/${c.id}`} className="font-mono text-small text-text-secondary underline-offset-4 hover:text-text-primary hover:underline">
+                    {c.revoked ? "Revoked" : c.id}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className="rounded-lg border border-border-default bg-bg-surface p-6" aria-labelledby="badges-h">
+          <div className="mb-4 flex items-baseline justify-between">
+            <h2 id="badges-h" className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">
+              badges
+            </h2>
+            <span className="text-small text-text-secondary tabular-nums">
+              {p.badges.length} of {badges.length}
+            </span>
+          </div>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
+            {badges.map((b) => {
+              const earnedAt = owned.get(b.id);
+              const kind = frameKind(b, !!earnedAt);
+              const secret = kind === "unknown";
+              const rarity = secret ? null : rarityLine(stats, b.id);
+              const body = (
+                <>
+                  <BadgeFrame badge={b} earned={!!earnedAt} size={52} />
+                  <div className="min-w-0">
+                    <TierLabel kind={kind}>{secret ? "Hidden" : TIER_LABEL[b.tier]}</TierLabel>
+                    <p className={cx("font-semibold leading-tight", !earnedAt && "text-text-subtle")}>{secret ? "???" : b.name}</p>
+                    <p className="text-small text-text-secondary">{secret ? "Earned by doing something unusual." : b.description}</p>
+                    {rarity && <p className="mt-0.5 font-mono text-[11px] text-text-subtle">{rarity}</p>}
+                  </div>
+                </>
+              );
+              return (
+                <li key={b.id}>
+                  {earnedAt ? (
+                    <Link href={`/u/${p.handle}/badge/${b.id}`} className="flex items-start gap-3 rounded-md hover:bg-bg-raised">
+                      {body}
+                    </Link>
+                  ) : (
+                    <div className="flex items-start gap-3">{body}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
 

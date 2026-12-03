@@ -34,6 +34,13 @@ export const GATES = {
   minVerdicts: 20,
 } as const;
 
+/** What the next rank needs, shown when XP is past the gate. Keyed by the capped rank. */
+export const GATE_HINT: Partial<Record<Rank, string>> = {
+  builder: "Reviewer needs a certificate and 80% review accuracy",
+  reviewer: "Architect needs 3 certificates",
+  architect: "Steward needs all 6 certificates and no missed incident",
+};
+
 const step = (n: number) => Math.round((55 + 8 * n + 0.55 * n * n) / 5) * 5;
 /** XP_TABLE[n] = total XP needed to reach level n (index 0 unused, level 1 = 0 XP). */
 const XP_TABLE: number[] = [0, 0];

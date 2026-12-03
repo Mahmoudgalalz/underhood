@@ -8,6 +8,7 @@ import { licensesOf } from "@/lib/game";
 import { error, json } from "@/lib/http";
 import { answerOf, ownIncident } from "@/lib/incidents";
 import { purgeProfile } from "@/lib/profile";
+import { checkBadges } from "@/lib/badges";
 import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -62,5 +63,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   await db().batch(writes as [any, ...any[]]);
   await purgeProfile(user.handle);
-  return json({ correct, patchRight, categoryRight, xpGain, licensesLost, answer: answerOf(c), missionTitle: getMission(culprit.missionId)?.title });
+  return json({ correct, patchRight, categoryRight, xpGain, licensesLost, answer: answerOf(c), missionTitle: getMission(culprit.missionId)?.title, badges: await checkBadges(user.id) });
 }

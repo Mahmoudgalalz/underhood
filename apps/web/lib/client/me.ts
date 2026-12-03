@@ -16,6 +16,10 @@ export interface Me {
     settings: { reducedMotion?: boolean; sound?: boolean; echoSpeed?: number };
   } | null;
   nextRank?: { rank: string; xp: number } | null;
+  /** Level 1–60 (levels.ts), capped by the rank gates; `next` is the XP for the next level. */
+  level?: { level: number; rank: string; floor: number; next: number | null; capped: boolean };
+  /** Earned badge ids. */
+  badges?: string[];
   licenses?: { id: string; state: "earned" | "delegated" }[];
   progress?: Record<string, MissionProgress>;
   incidents?: { id: string; attemptId: string; missionId: string; firedAt: string | null }[];

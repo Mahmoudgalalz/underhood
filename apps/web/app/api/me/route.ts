@@ -2,7 +2,7 @@ import { z } from "zod";
 import { and, eq, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { schema } from "@underhood/db";
-import { nextRank } from "@underhood/game";
+import { levelInfo, nextRank } from "@underhood/game";
 import { db } from "@/lib/env";
 import { licensesOf, pendingIncidents, progress } from "@/lib/game";
 import { GUEST_COOKIE, mergeGuest } from "@/lib/guest";
@@ -23,10 +23,17 @@ export async function GET(req: Request) {
     jar.delete(GUEST_COOKIE);
     user = (await getUser(req))!;
   }
-  const [best, licenses, incidents] = await Promise.all([progress(user.id), licensesOf(user.id), pendingIncidents(user.id)]);
+  const [best, licenses, incidents, badges] = await Promise.all([
+    progress(user.id),
+    licensesOf(user.id),
+    pendingIncidents(user.id),
+    db().select({ id: schema.userBadges.badgeId }).from(schema.userBadges).where(eq(schema.userBadges.userId, user.id)),
+  ]);
   return json({
     user: { id: user.id, handle: user.handle, email: user.email, image: user.image, xp: user.xp, rank: user.rank, aiUsage: user.aiUsage, settings: user.settings ?? {} },
     nextRank: nextRank(user.xp),
+    level: levelInfo(user.xp, user.rank),
+    badges: badges.map((b) => b.id),
     licenses: licenses.map((l) => ({ id: l.licenseId, state: l.state })),
     progress: Object.fromEntries(best),
     incidents,
