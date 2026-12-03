@@ -7,6 +7,7 @@ import { api, ApiError } from "@/lib/client/api";
 import { fetchMe, useMe } from "@/lib/client/me";
 import { TopBar } from "@/components/shell/TopBar";
 import { ReviewDiff } from "@/components/mission/ReviewDiff";
+import { PostmortemForm, type Postmortem } from "@/components/incident/PostmortemForm";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Cube } from "@/components/ui/Cube";
 import { cx } from "@/components/ui/cx";
@@ -32,6 +33,7 @@ interface View {
   symptom: string;
   suspects: Suspect[];
   answer: Answer | null;
+  postmortem: Postmortem | null;
 }
 interface TraceResult {
   correct: boolean;
@@ -216,6 +218,7 @@ export function IncidentClient({ id }: { id: string }) {
                 </div>
               </section>
             )}
+            {answer && <PostmortemForm incidentId={id} initial={view.postmortem} />}
           </>
         )}
       </main>
