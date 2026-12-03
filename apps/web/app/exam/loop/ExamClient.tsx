@@ -453,7 +453,7 @@ function IncidentSection({ paper, draft, setDraft }: SectionProps) {
         {paper.incident.candidates.map((c, i) => {
           const on = draft.incident.candidate === c.key;
           return (
-            <label key={c.key} className={cx("block cursor-pointer rounded-lg border bg-bg-surface", on ? "border-brand-amber" : "border-border-default hover:border-border-strong")}>
+            <label key={c.key} className={cx("block cursor-pointer overflow-hidden rounded-lg border bg-bg-surface", on ? "border-brand-amber" : "border-border-default hover:border-border-strong")}>
               <span className="flex items-center gap-3 px-4 py-3">
                 <input type="radio" name="incident-patch" checked={on} onChange={() => set({ candidate: c.key })} className="accent-brand-amber" />
                 <span className="font-semibold">Patch {i + 1}</span>
