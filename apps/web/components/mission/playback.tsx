@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, StepForward, Tag, Turtle } from "lucide-react";
+import { OctagonX, Pause, Play, RotateCcw, StepForward, Tag, Turtle } from "lucide-react";
 import { buildTimeline, FRAME_MS, summarize, type Frame, type TraceEvent } from "@underhood/sim";
 import { cx } from "../ui/cx";
 
@@ -75,17 +75,31 @@ export function PlaybackBar({ pb, title, extra }: { pb: Playback; title: string;
   );
 }
 
-/** Live text description of the simulation (the 3D view's text equivalent). */
+/**
+ * Live text description of the simulation (the 3D view's text equivalent). In 3D an error turns a
+ * packet red and shatters it; here the same moment gets an icon and an "Error:" label, so the
+ * state never rides on color or motion alone.
+ */
 export function Narration({ pb }: { pb: Playback }) {
   const f = pb.frame;
+  const kind = f?.event.type === "error" ? "Error:" : f?.event.type === "promise.reject" ? "Rejected:" : null;
+  const text = !f ? pb.summary : kind ? f.description.replace(/^(Error:|A promise rejected:)\s*/, "").replace(/\.$/, "") : f.description;
   return (
     <div className="border-t border-border-default px-4 py-2 font-mono text-small">
       <div className="flex items-center justify-between text-text-secondary">
         <span>{pb.frames.length ? `step ${pb.i + 1} / ${pb.frames.length}` : "deploy to run the simulation"}</span>
-        {f?.errors.length ? <span className="text-status-incident">{f.errors.length} error(s)</span> : null}
+        {f?.errors.length ? (
+          <span className="flex items-center gap-1 text-status-incident">
+            <OctagonX size={14} aria-hidden /> {f.errors.length} {f.errors.length === 1 ? "error" : "errors"}
+          </span>
+        ) : null}
       </div>
-      <p className="mt-1 min-h-[22px] text-text-primary" aria-live="polite">
-        {f ? f.description : pb.summary}
+      <p className={cx("mt-1 flex min-h-[22px] items-start gap-1.5", kind ? "text-status-incident" : "text-text-primary")} aria-live="polite">
+        {kind && <OctagonX size={16} className="mt-[3px] shrink-0" aria-hidden />}
+        <span>
+          {kind && <span className="font-semibold">{kind} </span>}
+          {text}
+        </span>
       </p>
     </div>
   );

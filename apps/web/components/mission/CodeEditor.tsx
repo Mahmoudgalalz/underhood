@@ -1,6 +1,7 @@
 "use client";
 import Editor, { loader, type Monaco } from "@monaco-editor/react";
 import { tokens } from "@underhood/ui/tokens";
+import { useMe } from "@/lib/client/me";
 import { Cube } from "../ui/Cube";
 
 // Self-hosted Monaco from static assets (no CDN).
@@ -43,6 +44,9 @@ function defineTheme(monaco: Monaco) {
 }
 
 export function CodeEditor({ path, value, onChange, readOnly }: { path: string; value: string; onChange?: (v: string) => void; readOnly?: boolean }) {
+  // Settings → Accessibility → "Screen reader optimizations". "auto" lets Monaco detect one.
+  const { me } = useMe();
+  const screenReader = !!me?.user?.settings.screenReader;
   return (
     <Editor
       path={path}
@@ -67,7 +71,7 @@ export function CodeEditor({ path, value, onChange, readOnly }: { path: string; 
         renderLineHighlight: "line",
         padding: { top: 12 },
         tabSize: 2,
-        accessibilitySupport: "auto",
+        accessibilitySupport: screenReader ? "on" : "auto",
         ariaLabel: `Code editor: ${path}`,
       }}
     />
