@@ -31,6 +31,7 @@ export type AnalyticsEvent =
   | "cta_clicked"
   | "spot_the_bug_answered"
   | "waitlist_joined"
+  | "landing_objective_completed"
   | "signup_prompt_shown"
   | "signup_method_chosen"
   | "magic_link_sent"
