@@ -1,0 +1,17 @@
+id: gate-entries
+file: gates.ts
+code: |
+  export async function recordEntry(gate: string): Promise<number> {
+    const key = `entries:${gate}`;
+    await store.incr(key);
+    return (await store.get(key)) ?? 0;
+  }
+flaws:
+  - flaw: rmw-race
+    mutation:
+      kind: replace
+      from: "await store.incr(key);"
+      to: |-
+        const n = (await store.get(key)) ?? 0;
+          await store.set(key, n + 1);
+    why: "Two entries at the same gate both read n before either writes n + 1, so the count loses one."

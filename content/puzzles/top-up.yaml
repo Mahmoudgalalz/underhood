@@ -1,0 +1,32 @@
+id: top-up
+file: cards.ts
+code: |
+  const queues = new Map<string, Promise<unknown>>();
+
+  function serial<T>(key: string, job: () => Promise<T>): Promise<T> {
+    const run = (queues.get(key) ?? Promise.resolve()).then(job);
+    queues.set(key, run.catch(() => {}));
+    return run;
+  }
+
+  export async function topUp(card: string, amount: number) {
+    return serial(card, async () => {
+      const balance = await api.getBalance(card);
+      await api.setBalance(card, balance + amount);
+    });
+  }
+flaws:
+  - flaw: rmw-race
+    mutation:
+      kind: replace
+      from: |-
+        return serial(card, async () => {
+            const balance = await api.getBalance(card);
+            await api.setBalance(card, balance + amount);
+          });
+      to: |-
+        const balance = await api.getBalance(card);
+          await api.setBalance(card, balance + amount);
+    why: "Two top-ups both read the old balance before either writes, so one of them disappears."
+  - flaw: missing-await
+    why: "balance is a promise, so the new balance is a string like \"[object Promise]20\"."

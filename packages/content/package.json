@@ -7,7 +7,8 @@
     "./server": "./generated/server.ts",
     "./schema": "./src/schema.ts",
     "./intro": "./generated/intro.ts",
-    "./flaws": "./generated/flaws.ts"
+    "./flaws": "./generated/flaws.ts",
+    "./puzzles": "./generated/puzzles.ts"
   },
   "scripts": {
     "build": "tsx scripts/compile.ts",

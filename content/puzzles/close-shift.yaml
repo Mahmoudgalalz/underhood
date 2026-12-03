@@ -1,0 +1,19 @@
+id: close-shift
+file: lockers.ts
+code: |
+  export async function closeShift(lockers: string[]) {
+    await Promise.all(lockers.map((id) => api.lock(id)));
+    await api.report("all lockers locked");
+  }
+flaws:
+  - flaw: async-foreach
+    mutation:
+      kind: replace
+      from: "await Promise.all(lockers.map((id) => api.lock(id)));"
+      to: |-
+        lockers.forEach(async (id) => {
+            await api.lock(id);
+          });
+    why: "forEach doesn't wait for async callbacks, so the report says locked while the lockers are still open."
+  - flaw: missing-await
+    why: "Promise.all isn't awaited, so the report goes out first and a failed lock is never noticed."

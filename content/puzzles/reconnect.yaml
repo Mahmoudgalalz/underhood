@@ -1,0 +1,17 @@
+id: reconnect
+file: socket.ts
+code: |
+  export async function reconnect(base = 200, cap = 5000) {
+    for (let attempt = 0; ; attempt++) {
+      if (await api.connect()) return;
+      const ceiling = Math.min(cap, base * 2 ** attempt);
+      await api.sleep(ceiling / 2 + Math.random() * (ceiling / 2));
+    }
+  }
+flaws:
+  - flaw: retry-no-cap
+    why: "Without the cap the wait doubles forever: ten failures in, a client waits almost two minutes."
+  - flaw: no-jitter
+    why: "Every client waits exactly the same time, so they all reconnect in the same instant and knock the server over again."
+  - flaw: missing-await
+    why: "A promise is always truthy, so the function returns at once and never actually waits for a connection."

@@ -1,0 +1,16 @@
+id: weather-board
+file: weather.ts
+code: |
+  export async function weatherBoard(city: string): Promise<string> {
+    try {
+      const w = await api.weather(city);
+      return `${w.temp}° and ${w.sky}`;
+    } catch {
+      return "Weather unavailable";
+    }
+  }
+flaws:
+  - flaw: unhandled-fetch-error
+    why: "No catch means a weather outage takes the board down instead of showing the fallback."
+  - flaw: missing-await
+    why: "w is a promise, so the board shows \"undefined° and undefined\"."

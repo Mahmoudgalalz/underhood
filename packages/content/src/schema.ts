@@ -119,3 +119,37 @@ export const districtFile = z.object({
   districts: z.array(z.object({ id: z.string(), name: z.string(), sortOrder: z.number(), isOpen: z.boolean(), subject: z.string() })),
   licenses: z.array(z.object({ id: z.string(), name: z.string(), district: z.string(), proofMission: z.string() })),
 });
+
+/**
+ * A Daily Diff / Review Gauntlet puzzle: one short correct snippet and the flaws that can be
+ * mutated into it. The flaw's library `mutation` is used unless the puzzle gives its own (for
+ * when the library's text doesn't fit this snippet's syntax). The build applies every mutation
+ * and fails if one doesn't apply or changes nothing.
+ */
+export const puzzleSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]+$/),
+    file: z.string().regex(/^[\w.-]+\.(ts|js)$/),
+    code: z.string(),
+    flaws: z
+      .array(
+        z.object({
+          flaw: z.string(),
+          mutation: z.record(z.string(), z.unknown()).optional(),
+          /** One line, shown after the answer. */
+          why: z.string().max(220),
+        }),
+      )
+      .min(1),
+  })
+  .superRefine((p, ctx) => {
+    const n = p.code.replace(/\n$/, "").split("\n").length;
+    if (n > 14) ctx.addIssue({ code: "custom", message: `snippet is ${n} lines (max 14)` });
+    if (p.flaws.some((f) => f.why.includes("\n"))) ctx.addIssue({ code: "custom", message: "why must be one line" });
+  });
+export type PuzzleSource = z.infer<typeof puzzleSchema>;
+
+/** A compiled, ready-to-show flawed snippet. `lines` (1-based) are where the flaw sits. */
+export type Puzzle = { id: string; base: string; file: string; code: string; flaw: string; category: FlawCategory; title: string; why: string; lines: number[] };
+/** A correct snippet, shown as a clean diff in the Gauntlet. */
+export type CleanSnippet = { id: string; base: string; file: string; code: string };

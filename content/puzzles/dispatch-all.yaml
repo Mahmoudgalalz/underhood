@@ -1,0 +1,17 @@
+id: dispatch-all
+file: dispatch.ts
+code: |
+  export async function dispatchAll(trucks: string[]): Promise<number> {
+    await Promise.all(trucks.map((t) => api.dispatch(t)));
+    log.info(`dispatched ${trucks.length} trucks`);
+    return trucks.length;
+  }
+flaws:
+  - flaw: async-foreach
+    mutation:
+      kind: replace
+      from: "await Promise.all(trucks.map((t) => api.dispatch(t)));"
+      to: "trucks.forEach(async (t) => await api.dispatch(t));"
+    why: "forEach drops the promises, so the log and the count go out before any truck has left."
+  - flaw: missing-await
+    why: "Nothing waits for Promise.all, so the function reports success while trucks are still loading."

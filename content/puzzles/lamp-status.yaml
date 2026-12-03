@@ -1,0 +1,16 @@
+id: lamp-status
+file: lamps.ts
+code: |
+  export async function lampStatus(id: string): Promise<"on" | "off" | "unknown"> {
+    try {
+      const lamp = await api.lamp(id);
+      return lamp.lit ? "on" : "off";
+    } catch {
+      return "unknown";
+    }
+  }
+flaws:
+  - flaw: missing-await
+    why: "lamp is a pending promise, so lamp.lit is undefined and every lamp reports off."
+  - flaw: unhandled-fetch-error
+    why: "With the try/catch gone, one failed request rejects instead of reporting unknown."

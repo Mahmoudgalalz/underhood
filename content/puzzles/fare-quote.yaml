@@ -1,0 +1,16 @@
+id: fare-quote
+file: fares.ts
+code: |
+  const SLOW = Symbol("slow");
+
+  export async function fareQuote(route: string, timeout = 300) {
+    const fresh = api.quote(route).catch(() => SLOW);
+    const first = await Promise.race([fresh, api.sleep(timeout).then(() => SLOW)]);
+    return first !== SLOW ? first : api.cachedQuote(route);
+  }
+flaws:
+  - flaw: no-timeout
+    mutation: { kind: replace, from: "Promise.race([fresh, api.sleep(timeout).then(() => SLOW)])", to: "fresh" }
+    why: "Without the race the fallback only runs when the quote fails, never when it hangs."
+  - flaw: missing-await
+    why: "first is a promise, never SLOW, so the cached fallback can't run and a slow quote resolves to a symbol."
