@@ -2,13 +2,14 @@
  * content/ YAML -> validated -> two generated modules:
  *   generated/public.ts  client-safe: no rubrics, no flaw ids per variant, no solutions, no tests
  *   generated/server.ts  everything (import only from Route Handlers)
+ *   generated/learning-check.ts  the before/after learning check (public, graded in the browser)
  * `--check` validates and runs the structural content check without writing.
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { districtFile, flawSchema, missionSchema, type Flaw, type Mission } from "../src/schema";
+import { districtFile, flawSchema, learningCheckFile, missionSchema, type Flaw, type LearningCheck, type Mission } from "../src/schema";
 
 const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const root = resolve(pkg, "../../content");
@@ -27,6 +28,7 @@ const yamls = (dir: string) => readdirSync(join(root, dir)).filter((f) => f.ends
 
 const world = load<ReturnType<typeof districtFile.parse>>(join(root, "district.yaml"), districtFile);
 const flaws = yamls("flaws").map((f) => load<Flaw>(f, flawSchema)).filter(Boolean) as Flaw[];
+const learningCheck = load<LearningCheck>(join(root, "learning-check.yaml"), learningCheckFile);
 const missions = (yamls("missions").map((f) => load<Mission>(f, missionSchema)).filter(Boolean) as Mission[]).sort((a, b) => a.sortOrder - b.sortOrder);
 
 // ---- Cross-reference / content check ----
@@ -57,6 +59,9 @@ for (const m of missions) {
     }
   }
 }
+if (learningCheck)
+  for (const at of [learningCheck.preAfterMission, learningCheck.postAfterMission])
+    if (!missions.some((m) => m.sortOrder === at)) errors.push(`learning-check.yaml: no mission with sortOrder ${at}`);
 const ids = [...missions.map((m) => m.id), ...flaws.map((f) => f.id)];
 for (const d of ids.filter((id, i) => ids.indexOf(id) !== i)) errors.push(`duplicate id ${d}`);
 
@@ -93,10 +98,15 @@ const flawsTs = `${header}import type { Flaw } from "../src/schema";
 /** Flaw explanations are revealed after Deploy, so the library itself is public. */
 export const flawLibrary: Flaw[] = ${JSON.stringify(flaws, null, 2)};
 `;
+const learningCheckTs = `${header}import type { LearningCheck } from "../src/schema";
+/** Graded in the browser (guests too), so the answers ship. See content/learning-check.yaml. */
+export const learningCheck: LearningCheck = ${JSON.stringify(learningCheck, null, 2)};
+`;
 if (!checkOnly) {
   mkdirSync(join(pkg, "generated"), { recursive: true });
   writeFileSync(join(pkg, "generated/intro.ts"), introTs);
   writeFileSync(join(pkg, "generated/flaws.ts"), flawsTs);
+  writeFileSync(join(pkg, "generated/learning-check.ts"), learningCheckTs);
   writeFileSync(join(pkg, "generated/public.ts"), pub);
   writeFileSync(join(pkg, "generated/server.ts"), server);
 }
