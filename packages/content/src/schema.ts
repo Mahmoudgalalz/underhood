@@ -119,3 +119,75 @@ export const districtFile = z.object({
   districts: z.array(z.object({ id: z.string(), name: z.string(), sortOrder: z.number(), isOpen: z.boolean(), subject: z.string() })),
   licenses: z.array(z.object({ id: z.string(), name: z.string(), district: z.string(), proofMission: z.string() })),
 });
+
+// ---- Badges (content/badges.yaml) ----
+/** Tier is shown by the frame: steel outline, amber, cyan glow, violet slow ring, or "???" until earned. */
+export const badgeTier = z.enum(["field", "commendation", "distinction", "legend", "hidden"]);
+export type BadgeTier = z.infer<typeof badgeTier>;
+/** Glyph drawn inside the hexagon (paths live in apps/web/lib/badge-art.ts). */
+export const badgeGlyph = z.enum([
+  "play", "trace", "key", "pen", "check", "flame", "star", "doc", "keys", "target", "list", "ribbon",
+  "shield", "bolt", "eye", "crown", "map", "stopwatch", "infinity", "braces", "moon",
+]);
+export type BadgeGlyph = z.infer<typeof badgeGlyph>;
+const count = z.number().int().positive();
+const passStatus = z.enum(["passed", "mastered"]);
+/**
+ * One rule per badge, evaluated on the server by apps/web/lib/badges.ts. Rules reward a skill or a
+ * habit, never time played. Distinction and Legend rules count only server-scored events.
+ */
+export const badgeRule = z.discriminatedUnion("id", [
+  /** Finish one mission (status or better). */
+  z.object({ id: z.literal("mission_completed"), params: z.object({ mission: z.string(), status: passStatus.default("passed") }) }),
+  /** Every mission in a district at status or better. */
+  z.object({ id: z.literal("district_cleared"), params: z.object({ district: z.string(), status: passStatus }) }),
+  /** Finish the district without ever approving a flawed patch in it. */
+  z.object({ id: z.literal("no_flawed_approval"), params: z.object({ district: z.string() }) }),
+  /** Finish the district spending under maxShare of the Echo energy available beyond generating each patch. */
+  z.object({ id: z.literal("lean_echo"), params: z.object({ district: z.string(), maxShare: z.number().gt(0).lt(1) }) }),
+  /** Incident traces correct on the first try (right patch and right category). */
+  z.object({ id: z.literal("incidents_traced"), params: z.object({ count }) }),
+  /** Licenses held: a count, or every license in a district. */
+  z.object({ id: z.literal("licenses"), params: z.object({ count: count.optional(), district: z.string().optional() }) }),
+  /** Correct verdicts in a row (approve clean, reject flawed), missions and Daily Diff together. */
+  z.object({ id: z.literal("verdict_run"), params: z.object({ count }) }),
+  /** Correctly approved patches that had no flaw: trusting what you verified. */
+  z.object({ id: z.literal("clean_approvals"), params: z.object({ count }) }),
+  /** Missions whose brief scored at least `min`. */
+  z.object({ id: z.literal("brief_score"), params: z.object({ min: z.number().int().min(0).max(100), count }) }),
+  /** Correct Daily Diffs on consecutive days. */
+  z.object({ id: z.literal("daily_correct_run"), params: z.object({ count }) }),
+  /** Days played in a Daily Diff streak; missed days are bridged by up to freezesPerMonth freezes per calendar month. */
+  z.object({ id: z.literal("daily_streak"), params: z.object({ days: count, freezesPerMonth: z.number().int().min(0).max(5) }) }),
+  /** Order drills answered right in a row. */
+  z.object({ id: z.literal("drill_streak"), params: z.object({ count }) }),
+  /** A finished Review Gauntlet run with at least `correct` right in under maxMs. */
+  z.object({ id: z.literal("gauntlet"), params: z.object({ correct: count, maxMs: count }) }),
+  /** Valid (not revoked) district certificates. */
+  z.object({ id: z.literal("certificates"), params: z.object({ count }) }),
+  /** Reach a rank (after gates). */
+  z.object({ id: z.literal("rank"), params: z.object({ rank: z.enum(["intern", "builder", "reviewer", "architect", "steward"]) }) }),
+  /** Every Hunt mission: every invented API Echo cited was marked as not real. */
+  z.object({ id: z.literal("hunt_claims"), params: z.object({}).default({}) }),
+  /** A run hit the sandbox's 5,000-event cap, and a later run of that mission passed. */
+  z.object({ id: z.literal("event_cap_fixed"), params: z.object({}).default({}) }),
+]);
+export type BadgeRule = z.infer<typeof badgeRule>;
+
+export const badgeSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]+$/),
+    name: z.string().max(32),
+    tier: badgeTier,
+    glyph: badgeGlyph,
+    /** Shown as "???" until earned. Always true for the hidden tier. */
+    hidden: z.boolean().default(false),
+    rule: badgeRule,
+    /** What it took, shown on the badge (for hidden badges, only after it's earned). */
+    description: z.string().max(140),
+    /** One sentence for the share post, after "Earned <Tier>: <Name> on Underhood." */
+    share: z.string().max(140),
+  })
+  .transform((b) => ({ ...b, hidden: b.hidden || b.tier === "hidden" }));
+export type Badge = z.infer<typeof badgeSchema>;
+export const badgesFile = z.object({ badges: z.array(badgeSchema).min(1) });

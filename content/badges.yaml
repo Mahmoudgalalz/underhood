@@ -1,0 +1,178 @@
+# Badges. Tier sets the frame and the target rarity:
+#   field 30–70% of players · commendation 10–30% · distinction under 5% · legend under 1% · hidden varies
+# Each badge rewards a skill or a habit, never time played. Rules are evaluated on the server
+# (apps/web/lib/badges.ts); Distinction and Legend count only server-scored events.
+# `share` is the sentence after "Earned <Tier>: <Name> on Underhood." in a share post.
+badges:
+  # ---- Field ----
+  - id: first-shift
+    name: First Shift
+    tier: field
+    glyph: play
+    rule: { id: mission_completed, params: { mission: m0-first-shift } }
+    description: Finished mission 0. Reviewed Echo's first patch before it shipped.
+    share: Reviewed my first AI-written patch before it shipped.
+
+  - id: first-trace
+    name: First Trace
+    tier: field
+    glyph: trace
+    rule: { id: incidents_traced, params: { count: 1 } }
+    description: Traced an incident to the patch that caused it and named the flaw.
+    share: Traced a production incident back to the patch that caused it.
+
+  - id: licensed
+    name: Licensed
+    tier: field
+    glyph: key
+    rule: { id: licenses, params: { count: 1 } }
+    description: Earned a delegation license by mastering a mission with Echo locked.
+    share: Proved a skill by hand before handing it to the AI.
+
+  - id: clear-brief
+    name: Clear Brief
+    tier: field
+    glyph: pen
+    rule: { id: brief_score, params: { min: 75, count: 3 } }
+    description: Wrote 3 briefs that covered the edge cases and constraints that mattered.
+    share: Wrote briefs that named the edge cases before the AI wrote a line.
+
+  - id: trust-verified
+    name: Trust, Verified
+    tier: field
+    glyph: check
+    rule: { id: clean_approvals, params: { count: 2 } }
+    description: Approved 2 patches that really were clean. Rejecting everything isn't reviewing.
+    share: Approved AI patches that were actually correct, after checking them.
+
+  - id: on-call
+    name: On Call
+    tier: field
+    glyph: flame
+    rule: { id: daily_streak, params: { days: 7, freezesPerMonth: 2 } }
+    description: Played the Daily Diff 7 days running.
+    share: Kept a 7-day Daily Diff streak reviewing AI code.
+
+  # ---- Commendation ----
+  - id: clean-sweep
+    name: Clean Sweep
+    tier: commendation
+    glyph: star
+    rule: { id: district_cleared, params: { district: loop, status: mastered } }
+    description: Mastered every mission in The Loop.
+    share: Mastered every mission in The Loop, the async and event loop district.
+
+  - id: postmortem
+    name: Postmortem
+    tier: commendation
+    glyph: doc
+    rule: { id: incidents_traced, params: { count: 5 } }
+    description: Traced 5 incidents correctly on the first try.
+    share: Traced 5 production incidents to their root cause on the first try.
+
+  - id: full-license-loop
+    name: "Licensed: The Loop"
+    tier: commendation
+    glyph: keys
+    rule: { id: licenses, params: { district: loop } }
+    description: Holds every license in The Loop.
+    share: Earned every delegation license in The Loop.
+
+  - id: steady-hand
+    name: Steady Hand
+    tier: commendation
+    glyph: target
+    rule: { id: verdict_run, params: { count: 10 } }
+    description: 10 correct review verdicts in a row, missions and Daily Diff together.
+    share: Called 10 AI patches right in a row, flawed or clean.
+
+  - id: drilled
+    name: Drilled
+    tier: commendation
+    glyph: list
+    rule: { id: drill_streak, params: { count: 25 } }
+    description: Predicted the event loop order right 25 times in a row.
+    share: Predicted the JavaScript event loop order 25 times in a row.
+
+  - id: certified
+    name: Certified
+    tier: commendation
+    glyph: ribbon
+    rule: { id: certificates, params: { count: 1 } }
+    description: Passed a district certification exam. Server-scored, Echo offline, pass mark 80%.
+    share: Passed a district certification exam, scored on the server with the AI offline.
+
+  # ---- Distinction ----
+  - id: zero-incidents
+    name: Zero Incidents
+    tier: distinction
+    glyph: shield
+    rule: { id: no_flawed_approval, params: { district: loop } }
+    description: Finished The Loop without approving a single flawed patch.
+    share: Finished The Loop without shipping a single flawed AI patch.
+
+  - id: lean-ops
+    name: Lean Ops
+    tier: distinction
+    glyph: bolt
+    rule: { id: lean_echo, params: { district: loop, maxShare: 0.25 } }
+    description: Finished The Loop using under 25% of Echo's energy beyond generating each patch.
+    share: Finished The Loop leaning on the AI for under a quarter of its help budget.
+
+  - id: sharp-eye
+    name: Sharp Eye
+    tier: distinction
+    glyph: eye
+    rule: { id: daily_correct_run, params: { count: 25 } }
+    description: 25 correct Daily Diffs on consecutive days.
+    share: Spotted the flaw in 25 Daily Diffs in a row.
+
+  # ---- Legend ----
+  - id: steward
+    name: Steward
+    tier: legend
+    glyph: crown
+    rule: { id: rank, params: { rank: steward } }
+    description: Reached Steward. All 6 certificates and no missed incident in the last 20 missions.
+    share: Reached Steward, the top rank. All 6 district certificates, no missed incidents.
+
+  - id: full-map
+    name: Full Map
+    tier: legend
+    glyph: map
+    rule: { id: certificates, params: { count: 6 } }
+    description: Holds a valid certificate for every district.
+    share: Holds a certificate for every district in the city.
+
+  - id: perfect-gauntlet
+    name: Perfect Gauntlet
+    tier: legend
+    glyph: stopwatch
+    rule: { id: gauntlet, params: { correct: 10, maxMs: 180000 } }
+    description: Review Gauntlet, 10 of 10, in under 3 minutes.
+    share: Went 10 for 10 in the Review Gauntlet in under 3 minutes.
+
+  # ---- Hidden ----
+  - id: infinite-loop
+    name: Infinite Loop
+    tier: hidden
+    glyph: infinity
+    rule: { id: event_cap_fixed }
+    description: Hit the sandbox's 5,000-event cap, then fixed the loop and shipped.
+    share: Wrote an infinite loop, caught it in the sandbox, and fixed it before it shipped.
+
+  - id: fake-api-hunter
+    name: Fake API Hunter
+    tier: hidden
+    glyph: braces
+    rule: { id: hunt_claims }
+    description: Caught every API Echo invented in the Hunt missions.
+    share: Caught every API the AI made up, before trusting it.
+
+  - id: night-shift
+    name: Night Shift
+    tier: hidden
+    glyph: moon
+    rule: { id: daily_streak, params: { days: 30, freezesPerMonth: 2 } }
+    description: A 30-day Daily Diff streak, with at most 2 freezes a month.
+    share: Kept a 30-day Daily Diff streak reviewing AI code.
