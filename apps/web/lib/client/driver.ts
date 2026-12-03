@@ -5,11 +5,13 @@ import {
   finish,
   ownershipQuestions,
   publicMission,
+  publicPatch,
   runBrief,
   type Answer,
   type Breakdown,
   type Brief,
   type PublicMissionData,
+  type PublicPatch,
   type PublicQuestion,
   type QuestionResult,
   type ReviewInput,
@@ -17,38 +19,62 @@ import {
 import { api } from "./api";
 import { GUEST_INTRO_KEY, loadGuest, saveGuest } from "./guest";
 
-export type Phase = "brief" | "generate" | "review" | "deploy" | "own" | "done";
+export type Phase = "brief" | "generate" | "verify" | "review" | "deploy" | "own" | "done";
 export interface StartState {
   attemptId: string;
   mission: PublicMissionData;
   phase: Phase;
   energyUsed: number;
   brief?: Brief | null;
-  patch?: { files: Files; echoMessage: string } | null;
+  patch?: PublicPatch | null;
+  verdict?: "approve" | "reject" | null;
+  /** How many times this run re-briefed Echo after a reject. */
+  rebriefs?: number;
 }
 export interface BriefResult {
   manual?: boolean;
   briefScore?: number;
-  covered?: { id: string; label: string }[];
-  missed?: { id: string; label: string; note?: string }[];
+  /** How many rubric items the brief covered (never which). */
+  coveredCount?: number;
+  rubricSize?: number;
   /** The grader's read of the brief (Claude only). */
   feedback?: string | null;
-  patch?: { files: Files; echoMessage: string };
+  patch?: PublicPatch;
   energyUsed?: number;
+  phase?: Phase;
 }
 export interface Reveal {
   flaws: { id: string; category: string; title: string; explanation: string }[];
   flawLines: Record<string, number[]>;
-  review: { points: number; verdictCorrect: boolean; categoryCorrect: boolean; lineCorrect: boolean } | null;
+  review: { points: number; verdictCorrect: boolean; categoryCorrect: boolean; lineCorrect: boolean; proofBonus?: number } | null;
+  claims?: { id: string; text: string; real: boolean }[];
+  confidence?: number;
+}
+export interface Replay {
+  covered: number;
+  total: number;
+  yours: Files;
+  better: { files: Files; echoMessage: string; flawCount: number } | null;
 }
 export interface FinishResult {
   breakdown: Breakdown & { xpGain?: number };
   ownership: QuestionResult[];
   reveal: Reveal | null;
+  replay?: Replay | null;
+  delegated?: string[];
+  proofValid?: boolean | null;
   xp?: number;
+  /** XP taken back because an earlier approval just fired as an incident. */
+  xpLost?: number;
   rank?: string;
   licenseEarned?: string | null;
   incident?: string | null;
+}
+export interface DeployInput {
+  results: TestResult[];
+  /** Hidden checks on what shipped. */
+  checks: TestResult[];
+  proof?: { failsOnPatch: boolean; passesOnShipped: boolean };
 }
 
 /** How the Mission screen talks to "the server". Remote for players, Local for the guest intro. */
@@ -57,9 +83,11 @@ export interface MissionDriver {
   start(): Promise<StartState>;
   brief(b: Brief): Promise<BriefResult>;
   echo(action: "why" | "hint", line?: number, file?: string): Promise<{ message: string; energyUsed: number }>;
+  verify(claims: { id: string; real: boolean }[]): Promise<void>;
   review(r: ReviewInput): Promise<void>;
-  tests(): Promise<Files>;
-  deploy(results: TestResult[]): Promise<{ testsPassed: boolean }>;
+  rebrief(): Promise<{ brief: Brief | null }>;
+  tests(): Promise<{ tests: Files; checks: Files }>;
+  deploy(d: DeployInput): Promise<{ testsPassed: boolean; proofValid?: boolean | null }>;
   questions(): Promise<PublicQuestion[]>;
   submit(answers: Answer[]): Promise<FinishResult>;
 }
@@ -80,14 +108,21 @@ export class RemoteDriver implements MissionDriver {
   echo(action: "why" | "hint", line?: number, file?: string) {
     return api<{ message: string; energyUsed: number }>(`/api/attempts/${this.id}/echo`, { json: { action, line, file } });
   }
+  async verify(claims: { id: string; real: boolean }[]) {
+    await api(`/api/attempts/${this.id}/verify`, { json: { claims } });
+  }
   async review(r: ReviewInput) {
     await api(`/api/attempts/${this.id}/review`, { json: r });
   }
-  async tests() {
-    return (await api<{ tests: Files }>(`/api/attempts/${this.id}/tests`)).tests;
+  rebrief() {
+    return api<{ brief: Brief | null }>(`/api/attempts/${this.id}/rebrief`, { json: {} });
   }
-  deploy(results: TestResult[]) {
-    return api<{ testsPassed: boolean }>(`/api/attempts/${this.id}/deploy`, { json: { results: results.map(({ name, status }) => ({ name, status })) } });
+  tests() {
+    return api<{ tests: Files; checks: Files }>(`/api/attempts/${this.id}/tests`);
+  }
+  deploy(d: DeployInput) {
+    const strip = (rs: TestResult[]) => rs.map(({ name, status }) => ({ name, status }));
+    return api<{ testsPassed: boolean; proofValid: boolean | null }>(`/api/attempts/${this.id}/deploy`, { json: { results: strip(d.results), checks: strip(d.checks), proof: d.proof } });
   }
   async questions() {
     return (await api<{ questions: PublicQuestion[] }>(`/api/attempts/${this.id}/ownership`)).questions;
@@ -105,6 +140,7 @@ export interface GuestSnapshot {
   variantId: string | null;
   review: ReviewInput | null;
   testResults: { name: string; status: "pass" | "fail" }[];
+  checks?: { name: string; status: "pass" | "fail" }[];
   answers: Answer[];
   energyUsed: number;
   result?: FinishResult;
@@ -147,14 +183,15 @@ export class LocalDriver implements MissionDriver {
       phase: this.snap.phase,
       energyUsed: this.snap.energyUsed,
       brief: this.snap.brief,
-      patch: v ? { files: v.files, echoMessage: v.echoMessage } : null,
+      patch: v ? publicPatch(this.mission, v) : null,
+      verdict: this.snap.review?.verdict ?? null,
     };
   }
   async brief(b: Brief) {
     const r = await runBrief(this.mission, b, localStorage.getItem("underhood.guestId") ?? "guest");
     Object.assign(this.snap, { brief: b, variantId: r.variant.id, phase: "review", energyUsed: this.snap.energyUsed + ENERGY.generate });
     await this.save();
-    return { briefScore: r.briefScore, covered: r.covered, missed: r.missed, patch: r.patch, energyUsed: this.snap.energyUsed };
+    return { briefScore: r.briefScore, coveredCount: r.coveredCount, rubricSize: r.rubricSize, patch: r.patch, energyUsed: this.snap.energyUsed, phase: "review" as const };
   }
   async echo(action: "why" | "hint", line?: number) {
     const cost = ENERGY[action];
@@ -169,17 +206,25 @@ export class LocalDriver implements MissionDriver {
         : (m.echoWhy[(line ?? 0) % Math.max(1, m.echoWhy.length)] ?? "that line's correct. trust me.");
     return { message, energyUsed: this.snap.energyUsed };
   }
+  async verify() {
+    // The intro is an Assisted mission: there are no claims to verify.
+  }
   async review(r: ReviewInput) {
     Object.assign(this.snap, { review: r, phase: "deploy" });
     await this.save();
   }
-  async tests() {
-    return this.mission.tests;
+  async rebrief(): Promise<{ brief: Brief | null }> {
+    // SPEC-GAP: the guest intro keeps one patch per run; a rejected patch is fixed by hand.
+    throw new Error("in the intro, fix it by hand. you can re-brief echo from mission 2 on.");
   }
-  async deploy(results: TestResult[]) {
+  async tests() {
+    return { tests: this.mission.tests, checks: this.mission.detectors };
+  }
+  async deploy(d: DeployInput) {
     const names = [...Object.values(this.mission.tests).join("\n").matchAll(/\b(?:it|test)\(\s*["'`](.+?)["'`]/g)].map((x) => x[1]);
-    const testsPassed = names.every((n) => results.some((r) => r.name === n && r.status === "pass"));
-    Object.assign(this.snap, { testResults: results.map(({ name, status }) => ({ name, status })), phase: "own" });
+    const testsPassed = names.every((n) => d.results.some((r) => r.name === n && r.status === "pass"));
+    const strip = (rs: TestResult[]) => rs.map(({ name, status }) => ({ name, status }));
+    Object.assign(this.snap, { testResults: strip(d.results), checks: strip(d.checks), phase: "own" });
     await this.save();
     return { testsPassed };
   }
@@ -191,7 +236,8 @@ export class LocalDriver implements MissionDriver {
     const testsPassed = s.testResults.length > 0 && s.testResults.every((r) => r.status === "pass");
     const { score } = await import("@underhood/game").then((g) => g.gradeBrief(this.mission.briefRubric, s.brief));
     const r = await finish(this.mission, { briefScore: score, variantId: s.variantId, review: s.review, testsPassed, answers, energyUsed: s.energyUsed }, this.flaws);
-    const result: FinishResult = { breakdown: r.breakdown, ownership: r.ownership, reveal: r.reveal, xp: r.breakdown.xp };
+    // What shipped is scored after sign-up: the merge recomputes it and schedules any incident.
+    const result: FinishResult = { breakdown: r.breakdown, ownership: r.ownership, reveal: r.reveal, replay: r.replay, xp: r.breakdown.xp };
     Object.assign(s, { answers, phase: "done", result });
     await this.save();
     return result;
@@ -202,6 +248,6 @@ export class LocalDriver implements MissionDriver {
 export async function guestSnapshotForUpload() {
   const s = await loadGuest<GuestSnapshot>(GUEST_INTRO_KEY);
   if (!s || s.phase !== "done") return undefined;
-  const { missionId, brief, variantId, review, testResults, answers, energyUsed } = s;
-  return { missionId, brief, variantId, review, testResults, answers, energyUsed };
+  const { missionId, brief, variantId, review, testResults, checks = [], answers, energyUsed } = s;
+  return { missionId, brief, variantId, review, testResults, checks, answers, energyUsed };
 }

@@ -1,6 +1,7 @@
 /**
  * Sandbox suite in headless Chromium: bundles the real worker, runs it through runInSandbox in a
- * page, and checks mission 2 (solution passes, each flawed variant fails, under 2 s), network
+ * page, and checks mission 2 (solution passes everything; each flawed variant passes the visible
+ * acceptance tests and fails a hidden detector; under 2 s), network
  * lockdown, and the hard stop on an infinite loop.
  */
 import { build } from "esbuild";
@@ -37,20 +38,25 @@ const check = (ok: boolean, msg: string) => {
 };
 
 const t0 = Date.now();
-const sol = await run({ files: m2.solutionFiles, tests: m2.tests });
-check(sol.results.length === 4 && sol.results.every((r: any) => r.status === "pass"), `mission 2 solution passes (${sol.results.filter((r: any) => r.status === "pass").length}/${sol.results.length})`);
+const all = { ...m2.tests, ...m2.detectors };
+const sol = await run({ files: m2.solutionFiles, tests: all });
+const total = Object.values(all).join("\n").match(/\bit\(/g)!.length;
+check(sol.results.length === total && sol.results.every((r: any) => r.status === "pass"), `mission 2 solution passes (${sol.results.filter((r: any) => r.status === "pass").length}/${sol.results.length})`);
 for (const v of m2.patchVariants) {
-  const out = await run({ files: v.files, tests: m2.tests });
-  const failed = out.results.filter((r: any) => r.status === "fail").length;
-  check(v.flaws.length ? failed > 0 : failed === 0, `mission 2 ${v.id} (${v.flaws.join(", ") || "clean"}): ${failed} failing`);
+  const acc = await run({ files: v.files, tests: m2.tests });
+  const det = await run({ files: v.files, tests: m2.detectors });
+  const accFailed = acc.results.filter((r: any) => r.status === "fail").length;
+  const detFailed = det.results.filter((r: any) => r.status === "fail").length;
+  check(accFailed === 0 && (v.flaws.length ? detFailed > 0 : detFailed === 0), `mission 2 ${v.id} (${v.flaws.join(", ") || "clean"}): acceptance ${accFailed} failing, detectors ${detFailed} failing`);
 }
+const runs = 1 + 2 * m2.patchVariants.length;
 const elapsed = Date.now() - t0;
-check(elapsed < 2000 * (m2.patchVariants.length + 1), `mission 2 runs: ${elapsed} ms total, ${Math.round(elapsed / (m2.patchVariants.length + 1))} ms per run`);
+check(elapsed < 2000 * runs, `mission 2 runs: ${elapsed} ms total, ${Math.round(elapsed / runs)} ms per run`);
 check(sol.events.length > 0 && sol.events.every((e: any) => ["stack", "micro", "macro"].includes(e.queue)), `trace events streamed (${sol.events.length})`);
 
 // Every mission's reference solution passes in a real browser (catches browser-only quirks).
 for (const m of missionContent) {
-  const out = await run({ files: m.solutionFiles, tests: m.tests });
+  const out = await run({ files: m.solutionFiles, tests: { ...m.tests, ...m.detectors } });
   const bad = out.results.filter((r: any) => r.status !== "pass");
   check(out.results.length > 0 && bad.length === 0, `${m.id} solution passes in Chromium${bad.length ? `: ${bad.map((r: any) => `${r.name} (${r.error})`).join("; ")}` : ""}`);
 }

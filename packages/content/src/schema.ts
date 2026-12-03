@@ -51,13 +51,21 @@ export const flawSchema = z.object({
   detectorTests: z.array(z.string()).min(1, "every flaw needs a detector test"),
 });
 
+/**
+ * `skill` marks a question a delegation license covers: a player who holds that license has Echo
+ * answer it (full credit, shown as delegated), which is the step a license saves. A miss on an
+ * incident from that mission costs the license. Every mission keeps at least two untagged
+ * questions, so ownership is never fully delegated.
+ */
+const skill = z.string().optional();
 const question = z.discriminatedUnion("kind", [
-  z.object({ id: z.string(), kind: z.literal("predict-order"), prompt: z.string(), code: z.string(), options: z.array(z.string()), answer: z.array(z.string()) }),
-  z.object({ id: z.string(), kind: z.literal("explain"), prompt: z.string(), rubric: z.array(rubricItem).min(1) }),
-  z.object({ id: z.string(), kind: z.literal("multiple-choice"), prompt: z.string(), choices: z.array(z.string()).min(2), answer: z.number().int() }),
+  z.object({ id: z.string(), skill, kind: z.literal("predict-order"), prompt: z.string(), code: z.string(), options: z.array(z.string()), answer: z.array(z.string()) }),
+  z.object({ id: z.string(), skill, kind: z.literal("explain"), prompt: z.string(), rubric: z.array(rubricItem).min(1) }),
+  z.object({ id: z.string(), skill, kind: z.literal("multiple-choice"), prompt: z.string(), choices: z.array(z.string()).min(2), answer: z.number().int() }),
   /** A life-cycle artifact the player writes (requirements, test plan, rollout plan, postmortem...). */
   z.object({
     id: z.string(),
+    skill,
     kind: z.literal("write"),
     artifact: artifactKind,
     prompt: z.string(),
@@ -83,7 +91,18 @@ export const missionSchema = z
     skills: z.array(z.string()).default([]),
     starterFiles: files,
     solutionFiles: files,
+    /**
+     * Acceptance tests: the player sees and runs these at Deploy. Every patch variant passes them
+     * by design, so Deploy never gives away a flaw; production (an incident) does.
+     */
     tests: files,
+    /**
+     * Detector tests: hidden. They run on whatever ships, never shown; a failure schedules the
+     * flaw's incident. Each flaw a variant carries needs one here.
+     */
+    detectors: files.default({}),
+    /** A weak first draft prefilled in the brief (the tutorial), for the player to improve. */
+    briefDraft: z.object({ goal: z.string(), constraints: z.string(), edgeCases: z.string(), doneWhen: z.string() }).optional(),
     briefRubric: z.array(rubricItem).default([]),
     hints: z.array(z.string()).default([]),
     /** Echo's (overconfident) answers to "Ask why" on a line. */
@@ -97,6 +116,12 @@ export const missionSchema = z
           /** Lines (1-based, in the patched file) where the flaw lives; flagging any of them earns the line points. */
           flawLines: z.record(z.string(), z.array(z.number().int().positive())).default({}),
           echoMessage: z.string(),
+          /** Echo's stated confidence (0-100). Deliberately unrelated to correctness. */
+          confidence: z.number().int().min(0).max(100).optional(),
+          /** Hunt missions: factual claims Echo makes about APIs, which the player verifies against the docs. */
+          claims: z.array(z.object({ id: z.string(), text: z.string(), real: z.boolean() })).default([]),
+          /** Outage missions: what Echo handed over before it dropped (unfinished). `files` is the finished intent. */
+          delivered: files.optional(),
           files,
         }))
       .default([]),
@@ -106,13 +131,31 @@ export const missionSchema = z
     const lines = Object.values(m.starterFiles).join("\n").split("\n").length;
     if (Object.keys(m.starterFiles).length > 3) ctx.addIssue({ code: "custom", message: "at most 3 starter files" });
     if (lines > 80) ctx.addIssue({ code: "custom", message: `starter files are ${lines} lines (max 80)` });
-    if (m.type === "assisted" || m.type === "hunt") {
+    if (m.type !== "manual") {
       for (const tier of ["low", "mid", "high"] as const)
         if (!m.patchVariants.some((v) => v.tier === tier)) ctx.addIssue({ code: "custom", message: `missing a ${tier}-tier patch variant` });
     }
+    if (m.type === "hunt") for (const v of m.patchVariants) if (!v.claims.length) ctx.addIssue({ code: "custom", message: `${v.id}: hunt variants need claims to verify` });
+    if (m.type === "outage") for (const v of m.patchVariants) if (!v.delivered) ctx.addIssue({ code: "custom", message: `${v.id}: outage variants need the unfinished \`delivered\` files` });
+    if (m.ownershipQuestions.filter((q) => !q.skill).length < 2) ctx.addIssue({ code: "custom", message: "at least 2 ownership questions must not be delegatable (no skill)" });
+    for (const q of m.ownershipQuestions) if (q.skill && !m.skills.includes(q.skill)) ctx.addIssue({ code: "custom", message: `${q.id}: skill ${q.skill} is not in the mission's skills` });
   });
 
 export type Flaw = z.infer<typeof flawSchema>;
+export type PatchVariant = Mission["patchVariants"][number];
+
+/** The in-game reference (a small MDN) Hunt missions check Echo's claims against. */
+export const docsFile = z.object({
+  entries: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    group: z.enum(["Promise", "Timers", "Language", "api module"]),
+    signature: z.string(),
+    summary: z.string(),
+    example: z.string().optional(),
+  })),
+});
+export type DocEntry = z.infer<typeof docsFile>["entries"][number];
 export type Mission = z.infer<typeof missionSchema>;
 
 export const districtFile = z.object({

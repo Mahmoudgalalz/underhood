@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@underhood/db";
-import { finish, gradeBrief, rankFor } from "@underhood/game";
+import { finish, flawsFromChecks, gradeBrief, rankFor } from "@underhood/game";
 import { flaws, missionContent } from "./content";
 import { db } from "./env";
 import { scheduleConsequence, uuidv7 } from "./game";
@@ -19,6 +19,8 @@ export const Snapshot = z.object({
     .object({ verdict: z.enum(["approve", "reject"]), category: z.string().max(40).optional(), lines: z.array(z.object({ file: z.string().max(64), line: z.number().int() })).max(40) })
     .nullable(),
   testResults: z.array(z.object({ name: z.string().max(200), status: z.enum(["pass", "fail"]) })).max(20),
+  /** Hidden detector results on what shipped. */
+  checks: z.array(z.object({ name: z.string().max(200), status: z.enum(["pass", "fail"]) })).max(20).default([]),
   answers: z.array(z.object({ id: z.string().max(64), order: z.array(z.string().max(200)).max(10).optional(), text: z.string().max(2000).optional(), choice: z.number().int().optional() })).max(3),
   energyUsed: z.number().int().min(0).max(100),
 });
@@ -50,6 +52,11 @@ export async function mergeGuest(user: SessionUser, guestId: string | null) {
   const variantId = s.variantId && m.patchVariants.some((v) => v.id === s.variantId) ? s.variantId : null;
   const expected = [...Object.values(m.tests).join("\n").matchAll(/\b(?:it|test)\(\s*["'`](.+?)["'`]/g)].map((x) => x[1]);
   const testsPassed = expected.every((n) => s.testResults.some((r) => r.name === n && r.status === "pass"));
+  const checkNames = [...Object.values(m.detectors).join("\n").matchAll(/\b(?:it|test)\(\s*["'`](.+?)["'`]/g)].map((x) => x[1]!);
+  const failed = checkNames.filter((n) => !s.checks.some((r) => r.name === n && r.status === "pass"));
+  const shipped = new Set(flawsFromChecks(m, failed, flaws));
+  const variant = m.patchVariants.find((v) => v.id === variantId);
+  if (s.review?.verdict === "approve" && variant) for (const f of variant.flaws) shipped.add(f);
   const r = await finish(m, { briefScore: brief.score, variantId, review: s.review as any, testsPassed, answers: s.answers, energyUsed: s.energyUsed }, flaws);
   const b = r.breakdown;
   const xp = user.xp + b.xp;
@@ -75,13 +82,14 @@ export async function mergeGuest(user: SessionUser, guestId: string | null) {
       energyUsed: s.energyUsed,
       totalScore: b.total,
       status: b.status,
-      breakdown: { ...b, xpGain: b.xp },
+      breakdown: { ...b, xpGain: b.xp, settle: r.settleParts },
+      shipped: { flaws: [...shipped], checksPassed: checkNames.length - failed.length, checksTotal: checkNames.length },
       answers: [{ review: s.review }, ...s.answers],
       source: "guest",
       completedAt: now,
     }),
     db().update(schema.user).set({ xp, rank: rankFor(xp), completedCount: user.completedCount + 1 }).where(eq(schema.user.id, user.id)),
-    ...[scheduleConsequence(user.id, attemptId, r.approvedFlawed, r.variantFlaws, user.completedCount + 1)].filter((q) => q !== null),
+    ...[scheduleConsequence(user.id, attemptId, [...shipped], user.completedCount + 1)].filter((q) => q !== null),
     cleanup,
   ]);
   return { attemptId, xp: b.xp };

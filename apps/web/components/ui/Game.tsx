@@ -57,33 +57,35 @@ export const PHASES = [
   { id: "review", label: "Review" },
   { id: "deploy", label: "Deploy" },
   { id: "own", label: "Own it" },
-] as const;
-export type PhaseId = (typeof PHASES)[number]["id"];
+] as { id: string; label: string }[];
+export type PhaseId = string;
 
-/** Done = check, current = amber ring, upcoming = muted, skipped (manual missions) = dashed. */
-export function PhaseStepper({ current, skipped = [] }: { current: PhaseId | "done"; skipped?: PhaseId[] }) {
-  const idx = current === "done" ? PHASES.length : PHASES.findIndex((p) => p.id === current);
+/**
+ * Done = check, current = amber ring, upcoming = muted. `phases` is the mission type's own list
+ * (Manual: Read, Code, Deploy, Own it; Hunt adds Verify; Outage has Finish), default Assisted.
+ */
+export function PhaseStepper({ current, phases = PHASES }: { current: PhaseId | "done"; phases?: { id: string; label: string }[] }) {
+  const idx = current === "done" ? phases.length : phases.findIndex((p) => p.id === current);
   return (
     <ol className="flex items-center gap-2" aria-label="Mission phases">
-      {PHASES.map((p, i) => {
+      {phases.map((p, i) => {
         const done = i < idx;
         const now = i === idx;
-        const skip = skipped.includes(p.id);
         return (
           <li key={p.id} className="flex items-center gap-2" aria-current={now ? "step" : undefined}>
             {i > 0 && <span className={cx("h-px w-6", done || now ? "bg-brand-amber" : "bg-border-default")} aria-hidden />}
             <span
               className={cx(
                 "flex size-5 items-center justify-center rounded-full border text-[10px]",
-                skip ? "border-dashed border-text-muted text-text-muted" : done ? "border-status-success bg-status-success text-text-on-amber" : now ? "border-2 border-brand-amber" : "border-border-strong",
+                done ? "border-status-success bg-status-success text-text-on-amber" : now ? "border-2 border-brand-amber" : "border-border-strong",
               )}
               aria-hidden
             >
-              {done && !skip ? <Check size={12} strokeWidth={2.5} /> : null}
+              {done ? <Check size={12} strokeWidth={2.5} /> : null}
             </span>
-            <span className={cx("text-small", now ? "text-text-primary" : skip ? "text-text-muted line-through" : done ? "text-text-secondary" : "text-text-subtle")}>
+            <span className={cx("text-small", now ? "text-text-primary" : done ? "text-text-secondary" : "text-text-subtle")}>
               {p.label}
-              <span className="sr-only">{done ? (skip ? " (skipped)" : " (done)") : now ? " (current)" : ""}</span>
+              <span className="sr-only">{done ? " (done)" : now ? " (current)" : ""}</span>
             </span>
           </li>
         );

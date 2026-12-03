@@ -104,7 +104,33 @@ tests:
       it("backs off exponentially", async () => {
         expect(await failingRun(1)).toEqual([100, 200, 400, 800]);
       });
+    });
+detectors:
+  retry.checks.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { api } from "api";
+    import { withRetry } from "./retry";
 
+    const realRandom = Math.random;
+    function recordWaits() {
+      const sleep = vi.fn(api.sleep);
+      api.sleep = sleep;
+      return () => sleep.mock.calls.map((c) => c[0]);
+    }
+    async function failingRun(random: number, ...args: number[]) {
+      api.reset();
+      api.failOn("gate");
+      const waits = recordWaits();
+      Math.random = () => random;
+      try {
+        await withRetry("gate", ...args).catch(() => {});
+      } finally {
+        Math.random = realRandom;
+      }
+      return waits();
+    }
+
+    describe("withRetry", () => {
       it("caps each wait", async () => {
         expect(await failingRun(1, 6, 100, 1000)).toEqual([100, 200, 400, 800, 1000, 1000]);
       });
@@ -126,6 +152,20 @@ patchVariants:
     flaws: [retry-no-cap, no-jitter]
     flawLines: { retry.ts: [9] }
     echoMessage: "on it. exponential backoff, four retries, the wait doubles each time— [signal lost]"
+    delivered:
+      retry.ts: |
+        import { api } from "api";
+
+        export async function withRetry(key: string, retries = 4, base = 100, cap = 1000) {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return await api.request(key);
+            } catch (err) {
+              // [echo went offline here]
+              await api.sleep(base * 2 ** attempt);
+            }
+          }
+        }
     files:
       retry.ts: |
         import { api } from "api";
@@ -145,6 +185,20 @@ patchVariants:
     flaws: [no-jitter]
     flawLines: { retry.ts: [9] }
     echoMessage: "on it. capped exponential backoff, four retries max. jitter's an optimization, we can— [signal lost]"
+    delivered:
+      retry.ts: |
+        import { api } from "api";
+
+        export async function withRetry(key: string, retries = 4, base = 100, cap = 1000) {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return await api.request(key);
+            } catch (err) {
+              // [echo went offline here]
+              await api.sleep(Math.min(cap, base * 2 ** attempt));
+            }
+          }
+        }
     files:
       retry.ts: |
         import { api } from "api";
@@ -164,6 +218,21 @@ patchVariants:
     flaws: []
     flawLines: {}
     echoMessage: "on it. capped exponential backoff with jitter between half and the full ceiling, four retries— [signal lost]"
+    delivered:
+      retry.ts: |
+        import { api } from "api";
+
+        export async function withRetry(key: string, retries = 4, base = 100, cap = 1000) {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return await api.request(key);
+            } catch (err) {
+              // [echo went offline here]
+              const ceiling = Math.min(cap, base * 2 ** attempt);
+              await api.sleep(ceiling / 2 + Math.random() * (ceiling / 2));
+            }
+          }
+        }
     files:
       retry.ts: |
         import { api } from "api";
@@ -181,6 +250,7 @@ patchVariants:
         }
 ownershipQuestions:
   - id: q-herd
+    skill: bounded-concurrency
     kind: multiple-choice
     prompt: "100 clients fail at the same moment and all retry after exactly 100, 200, 400 ms. What does the gate see?"
     choices:

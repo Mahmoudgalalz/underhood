@@ -102,7 +102,7 @@ export const attempts = sqliteTable(
     id: text("id").primaryKey(),
     userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
     missionId: text("mission_id").notNull(),
-    phase: text("phase", { enum: ["brief", "generate", "review", "deploy", "own", "done"] }).notNull().default("brief"),
+    phase: text("phase", { enum: ["brief", "generate", "verify", "review", "deploy", "own", "done"] }).notNull().default("brief"),
     brief: text("brief", { mode: "json" }).$type<{ goal: string; constraints: string; edgeCases: string; doneWhen: string }>(),
     briefScore: integer("brief_score"),
     patchVariantId: text("patch_variant_id"),
@@ -128,6 +128,11 @@ export const attempts = sqliteTable(
     proof: text("proof", { mode: "json" }).$type<{ failsOnPatch: boolean; passesOnShipped: boolean; valid: boolean }>(),
     /** False when the run was served a patch variant the player had already seen (no Mastered). */
     fresh: integer("fresh", { mode: "boolean" }).notNull().default(true),
+    /**
+     * What Deploy shipped, from the hidden detectors: the flaws still in the code and how many
+     * checks passed. Drives incidents and the Outage "finish" score; never shown before they fire.
+     */
+    shipped: text("shipped", { mode: "json" }).$type<{ flaws: string[]; checksPassed: number; checksTotal: number }>(),
     createdAt: ts("created_at").notNull().default(now),
     completedAt: ts("completed_at"),
   },

@@ -90,6 +90,7 @@ ALTER TABLE `attempts` ADD `history` text;--> statement-breakpoint
 ALTER TABLE `attempts` ADD `verify` text;--> statement-breakpoint
 ALTER TABLE `attempts` ADD `proof` text;--> statement-breakpoint
 ALTER TABLE `attempts` ADD `fresh` integer DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE `attempts` ADD `shipped` text;--> statement-breakpoint
 ALTER TABLE `consequences` ADD `postmortem` text;--> statement-breakpoint
 ALTER TABLE `consequences` ADD `notified_at` integer;--> statement-breakpoint
 ALTER TABLE `waitlist` ADD `team_size` text;--> statement-breakpoint

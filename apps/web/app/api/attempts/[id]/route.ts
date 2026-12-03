@@ -1,8 +1,8 @@
+import { publicMission, publicPatch } from "@underhood/game";
 import { getMission } from "@/lib/content";
-import { ownAttempt } from "@/lib/game";
+import { clientBreakdown, ownAttempt } from "@/lib/game";
 import { json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
-import { publicMission } from "@underhood/game";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +22,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     mission: publicMission(m),
     brief: a.brief,
     briefScore: a.briefScore,
-    patch: variant ? { files: variant.files, echoMessage: variant.echoMessage } : null,
+    patch: variant ? publicPatch(m, variant) : null,
     verdict: a.verdict,
-    breakdown: a.breakdown,
+    rebriefs: a.history?.length ?? 0,
+    breakdown: clientBreakdown(a.breakdown),
   });
 }

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "57363c26-3c6e-4a85-b578-3d87edfcd1c2",
+  "id": "d446666d-5d54-4e3f-b74e-05bbc8a13ac8",
   "prevId": "49a82aef-46c2-47ae-96c7-8e99c0f8ed23",
   "tables": {
     "account": {
@@ -305,6 +305,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": true
+        },
+        "shipped": {
+          "name": "shipped",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "created_at": {
           "name": "created_at",

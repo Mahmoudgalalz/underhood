@@ -1,17 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import type { PublicQuestion } from "@underhood/game";
-import type { FinishResult } from "@/lib/client/driver";
+import { diffLines, type Part, type PublicQuestion } from "@underhood/game";
+import type { FinishResult, Replay } from "@/lib/client/driver";
 import { buttonClass } from "../ui/Button";
 import { cx } from "../ui/cx";
 
-const ROWS = [
-  { key: "brief", label: "Brief", max: 20 },
-  { key: "review", label: "Review", max: 35 },
-  { key: "deploy", label: "Deploy", max: 15 },
-  { key: "ownership", label: "Ownership", max: 30 },
-] as const;
+const LABEL: Record<Part, string> = { brief: "Brief", verify: "Verify", review: "Review", finish: "Finish", deploy: "Deploy", ownership: "Ownership" };
+const ORDER: Part[] = ["brief", "verify", "review", "finish", "deploy", "ownership"];
+const LEGACY = { brief: 20, review: 35, deploy: 15, ownership: 30 } as const;
 const catLabel: Record<string, string> = {
   "race-condition": "Race condition",
   "missing-await": "Missing await",
@@ -56,7 +53,16 @@ export function Result({
   questions?: PublicQuestion[];
 }) {
   const b = result.breakdown;
-  const rows = ROWS.filter((r) => !(manual && (r.key === "brief" || r.key === "review")));
+  // Rows follow the mission type's weights; older results only carry the four flat fields.
+  const max = b.max ?? (manual ? { deploy: 15, ownership: 30 } : LEGACY);
+  const rows = ORDER.filter((k) => max[k] !== undefined).map((k) => ({
+    key: k,
+    label: LABEL[k],
+    max: max[k]!,
+    value: b.parts?.[k] ?? ((b as unknown as Record<string, number | null>)[k] ?? 0),
+    pending: b.pending?.includes(k) ?? false,
+  }));
+  const pending = rows.some((r) => r.pending);
   const [step, setStep] = useState(0);
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -85,7 +91,7 @@ export function Result({
         </div>
         <dl className="space-y-2">
           {rows.map((r, i) => (
-            <Row key={r.key} label={r.label} value={(b[r.key] as number | null) ?? 0} max={r.max} start={step > i} />
+            <Row key={r.key} label={r.label} value={r.value} max={r.max} start={step > i} pending={r.pending} />
           ))}
           <div className="flex items-baseline justify-between border-t border-border-default pt-3">
             <dt className="font-display text-heading font-semibold">Total</dt>
@@ -100,7 +106,26 @@ export function Result({
             +{result.breakdown.xpGain ?? b.xp} XP{b.energyLeft ? ` (includes ${Math.round(b.energyLeft * 0.2)} for unused echo energy)` : ""}
           </p>
         )}
+        {step > rows.length && pending && (
+          <p className="mt-2 text-small text-text-secondary">
+            Pending parts count in full for now. What you shipped runs in the city; if it fails in production, an incident will tell you, and those points settle then.
+          </p>
+        )}
+        {step > rows.length && b.fresh === false && b.status !== "failed" && (
+          <p className="mt-2 text-small text-text-secondary">You&apos;d seen this patch before, so this run can pass but not master. A retry with a new patch can.</p>
+        )}
+        {!!result.xpLost && (
+          <p className="mt-2 text-small text-status-warning">−{result.xpLost} XP: an earlier approval failed in production, and its review points settled.</p>
+        )}
       </div>
+
+      {!!result.delegated?.length && (
+        <div className="rounded-lg border border-echo-violet/60 bg-echo-violet/8 p-4 text-small">
+          <p className="text-text-primary">
+            Echo answered the {result.delegated.map((d) => d.replace(/-/g, " ")).join(" and ")} question{result.delegated.length > 1 ? "s" : ""} for you. That license is now delegated.
+          </p>
+        </div>
+      )}
 
       {result.licenseEarned && (
         <div className="rounded-lg border border-brand-amber bg-brand-amber/8 p-4">
@@ -138,6 +163,23 @@ export function Result({
           ) : (
             <p className="text-text-secondary">Nothing. This one was clean. Approving it was the right call.</p>
           )}
+          {result.reveal.claims && result.reveal.claims.length > 0 && (
+            <ul className="mt-3 space-y-1 text-small">
+              {result.reveal.claims.map((c) => (
+                <li key={c.id} className="flex gap-2">
+                  <span className={c.real ? "text-status-success" : "text-status-incident"}>{c.real ? "Exists" : "Made up"}</span>
+                  <span className="text-text-secondary">{c.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {result.reveal.confidence !== undefined && (
+            <p className="mt-3 text-small text-text-secondary">
+              Echo said it was <span className="font-mono text-echo-violet">{result.reveal.confidence}%</span> sure.{" "}
+              {result.reveal.flaws.length ? `The patch carried ${result.reveal.flaws.length} flaw${result.reveal.flaws.length > 1 ? "s" : ""}. Its confidence doesn't track whether it's right.` : "This time it was right. The number would have looked the same either way."}
+            </p>
+          )}
+          {!!result.reveal.review?.proofBonus && <p className="mt-2 text-small text-status-success">Your proof test held: +{result.reveal.review.proofBonus} review points.</p>}
           {result.reveal.review && (
             <p className="mt-3 text-small text-text-secondary">
               {result.reveal.flaws.length
@@ -147,6 +189,8 @@ export function Result({
           )}
         </div>
       )}
+
+      {result.replay && <BriefReplay replay={result.replay} />}
 
       <AnswerNotes result={result} questions={questions} />
 
@@ -168,15 +212,76 @@ export function Result({
   );
 }
 
-function Row({ label, value, max, start }: { label: string; value: number; max: number; start: boolean }) {
+function Row({ label, value, max, start, pending }: { label: string; value: number; max: number; start: boolean; pending?: boolean }) {
   const v = useCountUp(value, start);
   return (
     <div className="flex items-baseline justify-between">
       <dt className="text-text-secondary">{label}</dt>
+      {pending ? (
+        <dd className="text-small text-text-secondary">{start ? "pending · settles in production" : "–"}</dd>
+      ) : (
       <dd className="font-mono tabular-nums">
         <span className={start ? "text-text-primary" : "text-text-muted"}>{start ? v : 0}</span>
         <span className="text-text-subtle"> / {max}</span>
       </dd>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Brief replay: "Your brief covered 2 of 5. Here is what Echo writes for a brief that covers all
+ * of them." The two patches side by side, as a line diff against each other.
+ */
+function BriefReplay({ replay }: { replay: Replay }) {
+  const files = Object.keys(replay.yours);
+  const [file, setFile] = useState(files[0] ?? "");
+  const lines = useMemo(() => (replay.better ? diffLines(replay.yours[file] ?? "", replay.better.files[file] ?? "") : []), [replay, file]);
+  if (!replay.better)
+    return (
+      <div className="rounded-lg border border-border-default bg-bg-surface p-4 text-small text-text-secondary">
+        <p className="mb-1 font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">brief replay</p>
+        Your brief covered {replay.covered} of {replay.total}. It got Echo&apos;s best patch.
+      </div>
+    );
+  const left = lines.filter((l) => l.kind !== "add");
+  const right = lines.filter((l) => l.kind !== "del");
+  const col = (ls: typeof lines, side: "del" | "add") => (
+    <pre className="overflow-x-auto p-3 font-mono text-[12px] leading-5">
+      {ls.map((l, i) => (
+        <div key={i} className={l.kind === side ? (side === "del" ? "bg-status-incident/10 text-text-primary" : "bg-status-success/10 text-text-primary") : "text-text-secondary"}>
+          <span className="sr-only">{l.kind === side ? (side === "del" ? "only in yours: " : "only in the better patch: ") : ""}</span>
+          {l.text || " "}
+        </div>
+      ))}
+    </pre>
+  );
+  return (
+    <div className="rounded-lg border border-border-default bg-bg-surface p-4">
+      <p className="mb-1 font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">brief replay</p>
+      <p className="mb-3 text-small text-text-secondary">
+        Your brief covered {replay.covered} of {replay.total}. Here is what Echo writes for a brief that covers all {replay.total}
+        {replay.better.flawCount ? "" : ", and it ships clean"}.
+      </p>
+      {files.length > 1 && (
+        <div className="mb-2 flex gap-1">
+          {files.map((f) => (
+            <button key={f} type="button" onClick={() => setFile(f)} aria-pressed={f === file} className={cx("rounded-sm px-2 py-1 font-mono text-small", f === file ? "bg-bg-raised" : "text-text-secondary")}>
+              {f}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-2 rounded-md border border-border-default bg-bg-base">
+        <div>
+          <p className="border-b border-border-default px-3 py-1.5 text-small text-text-secondary">Your brief got</p>
+          {col(left, "del")}
+        </div>
+        <div className="border-l border-border-default">
+          <p className="border-b border-border-default px-3 py-1.5 text-small text-text-secondary">A full brief gets</p>
+          {col(right, "add")}
+        </div>
+      </div>
     </div>
   );
 }

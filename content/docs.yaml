@@ -1,0 +1,108 @@
+# The in-game reference. Hunt missions send the player here to check Echo's claims.
+# Only real APIs belong in this file: an API Echo cites that isn't here doesn't exist.
+entries:
+  - id: promise-all
+    name: Promise.all(iterable)
+    group: Promise
+    signature: "Promise.all<T>(values: Iterable<T | PromiseLike<T>>): Promise<Awaited<T>[]>"
+    summary: >-
+      Resolves with an array of results, in input order, once every promise resolves. Rejects as
+      soon as any one rejects, with that reason. The others keep running.
+    example: "const [a, b] = await Promise.all([load(1), load(2)]);"
+  - id: promise-allsettled
+    name: Promise.allSettled(iterable)
+    group: Promise
+    signature: "Promise.allSettled<T>(values: Iterable<T>): Promise<PromiseSettledResult<Awaited<T>>[]>"
+    summary: >-
+      Waits for every promise to settle and never rejects. Each result is
+      { status: "fulfilled", value } or { status: "rejected", reason }.
+  - id: promise-race
+    name: Promise.race(iterable)
+    group: Promise
+    signature: "Promise.race<T>(values: Iterable<T>): Promise<Awaited<T>>"
+    summary: >-
+      Settles the same way as the first promise to settle, resolved or rejected. Often paired with
+      a timer to build a timeout.
+  - id: promise-any
+    name: Promise.any(iterable)
+    group: Promise
+    signature: "Promise.any<T>(values: Iterable<T>): Promise<Awaited<T>>"
+    summary: >-
+      Resolves with the first promise to resolve. Rejects with an AggregateError only if every one
+      rejects.
+  - id: promise-resolve
+    name: Promise.resolve(value) / Promise.reject(reason)
+    group: Promise
+    signature: "Promise.resolve<T>(value: T): Promise<Awaited<T>>"
+    summary: "Return an already-settled promise. Callbacks attached with then still run as microtasks, never synchronously."
+  - id: promise-then
+    name: promise.then / catch / finally
+    group: Promise
+    signature: "then(onFulfilled?, onRejected?): Promise; catch(onRejected): Promise; finally(onFinally): Promise"
+    summary: >-
+      Each returns a new promise. Callbacks run as microtasks. finally runs on either outcome and
+      passes the original result or rejection through.
+  - id: promise-constructor
+    name: new Promise(executor)
+    group: Promise
+    signature: "new Promise<T>((resolve, reject) => void)"
+    summary: "Wraps a callback-style API. The executor runs synchronously. There is no built-in way to pause: wrap setTimeout yourself, or use api.sleep in missions."
+    example: "const wait = (ms) => new Promise((r) => setTimeout(r, ms));"
+  - id: set-timeout
+    name: setTimeout(callback, ms)
+    group: Timers
+    signature: "setTimeout(callback: () => void, ms?: number): number"
+    summary: "Queues a macrotask after at least ms milliseconds. A 0 ms timer still waits for the current task and every queued microtask."
+  - id: set-interval
+    name: setInterval(callback, ms)
+    group: Timers
+    signature: "setInterval(callback: () => void, ms?: number): number"
+    summary: "Queues the callback every ms milliseconds until clearInterval. Runs are macrotasks; a slow callback delays the next."
+  - id: queue-microtask
+    name: queueMicrotask(callback)
+    group: Timers
+    signature: "queueMicrotask(callback: () => void): void"
+    summary: "Queues a microtask. Microtasks run after the current task, before any timer, and the queue drains completely each time."
+  - id: async-await
+    name: async / await
+    group: Language
+    signature: "async function f() { const v = await p; }"
+    summary: >-
+      An async function always returns a promise. await pauses the function until the promise
+      settles; a rejection throws at the await, so try/catch around it catches failures.
+  - id: for-each
+    name: Array.prototype.forEach
+    group: Language
+    signature: "forEach(callback: (value, index, array) => void): void"
+    summary: "Calls the callback for each item and returns undefined. It ignores what the callback returns, including promises, so it never waits for async work."
+  - id: for-of
+    name: for...of with await
+    group: Language
+    signature: "for (const x of items) { await work(x); }"
+    summary: "Runs one item at a time: each await finishes before the next iteration starts."
+  - id: api-request
+    name: api.request(key)
+    group: api module
+    signature: "api.request(key: string): Promise<{ key: string; ok: true }>"
+    summary: "A network request. Takes about 2 s by default (20 ms on the mission clock). Rejects with Error(\"request failed: <key>\") when the key is failing."
+  - id: api-sleep
+    name: api.sleep(ms)
+    group: api module
+    signature: "api.sleep(ms: number): Promise<void>"
+    summary: "The one way to pause in the codebase. Resolves after ms milliseconds on the mission clock."
+    example: "await api.sleep(500);"
+  - id: api-ship
+    name: api.ship(id)
+    group: api module
+    signature: "api.ship(id: string): Promise<string>"
+    summary: "Ships one package. Resolves with the id once it is delivered, or rejects with Error(\"delivery failed: <id>\")."
+  - id: api-fetch-profile
+    name: api.fetchProfile(id)
+    group: api module
+    signature: "api.fetchProfile(id: string): Promise<{ id: string; name: string }>"
+    summary: "Loads one engineer's profile. Rejects with Error(\"profile failed: <id>\") when the request fails."
+  - id: api-balance
+    name: api.getBalance / api.setBalance
+    group: api module
+    signature: "api.getBalance(account: string): Promise<number>; api.setBalance(account: string, value: number): Promise<void>"
+    summary: "Read and write an account balance. Each call is a separate round trip; nothing locks the account between them."

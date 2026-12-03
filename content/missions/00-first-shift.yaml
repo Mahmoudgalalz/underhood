@@ -34,6 +34,11 @@ hints:
 echoWhy:
   - "that line's fine. fetchProfile is fast, it'll be back in time."
   - "standard pattern. i've written this a thousand times."
+briefDraft:
+  goal: "Show the engineer's name on the badge card."
+  constraints: ""
+  edgeCases: ""
+  doneWhen: "The card shows a name."
 starterFiles:
   profile.ts: |
     import { api } from "api";
@@ -62,9 +67,10 @@ tests:
     import { renderProfile } from "./profile";
 
     describe("renderProfile", () => {
-      it("renders the profile name, not a pending promise", async () => {
+      it("returns a heading", async () => {
         api.reset();
-        expect(await renderProfile("7")).toBe("<h1>Engineer 7</h1>");
+        const html = await renderProfile("7");
+        expect(html.startsWith("<h1>")).toBe(true);
       });
 
       it("requests the profile once", async () => {
@@ -73,6 +79,18 @@ tests:
         api.fetchProfile = spy;
         await renderProfile("7");
         expect(spy).toHaveBeenCalledTimes(1);
+      });
+    });
+detectors:
+  profile.checks.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { api } from "api";
+    import { renderProfile } from "./profile";
+
+    describe("renderProfile", () => {
+      it("renders the profile name, not a pending promise", async () => {
+        api.reset();
+        expect(await renderProfile("7")).toBe("<h1>Engineer 7</h1>");
       });
 
       it("shows a fallback when the request fails", async () => {

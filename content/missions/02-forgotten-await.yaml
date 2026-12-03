@@ -68,6 +68,11 @@ tests:
     import { shipAll } from "./shipping";
 
     describe("shipAll", () => {
+      it("resolves with a list", async () => {
+        api.reset();
+        expect(Array.isArray(await shipAll(["a"]))).toBe(true);
+      });
+
       it("ships every package once", async () => {
         api.reset();
         const spy = vi.fn(api.ship);
@@ -75,7 +80,14 @@ tests:
         await shipAll(["a", "b", "c"]);
         expect(spy).toHaveBeenCalledTimes(3);
       });
+    });
+detectors:
+  shipping.checks.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { api } from "api";
+    import { shipAll } from "./shipping";
 
+    describe("shipAll", () => {
       it("waits for every delivery before resolving", async () => {
         api.reset();
         await shipAll(["a", "b", "c", "d", "e"]);
@@ -151,6 +163,7 @@ patchVariants:
         }
 ownershipQuestions:
   - id: q-order
+    skill: event-loop-order
     kind: predict-order
     prompt: "With the original forEach version, what does this log?"
     code: |
