@@ -107,9 +107,9 @@ export async function drawCard(spec: CardSpec): Promise<Blob> {
   ctx.font = `600 30px ${fontStack("display")}`;
   ctx.fillText("underhood", 90, H - 86);
   ctx.fillStyle = c("text-subtle");
-  ctx.font = `400 18px ${fontStack("mono")}`;
+  ctx.font = `400 16px ${fontStack("mono")}`;
   const url = spec.url.replace(/^https?:\/\//, "").replace(/\?.*$/, "");
-  ctx.fillText(url, W - 90 - ctx.measureText(url).width, H - 86);
+  ctx.fillText(url, 90, H - 56);
 
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("canvas"))), "image/png"));
 }

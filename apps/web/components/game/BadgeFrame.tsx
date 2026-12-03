@@ -23,7 +23,7 @@ export function BadgeFrame({ badge, earned, size = 56, className }: { badge: Pic
   const label = kind === "unknown" ? "Hidden badge, not yet earned" : `${badge.name}${earned ? "" : ", not yet earned"}`;
   const glow: CSSProperties | undefined = f.glow ? { filter: `drop-shadow(0 0 ${Math.max(3, size / 16)}px ${v(f.glow)})` } : undefined;
   return (
-    <svg width={size} height={size} viewBox="-52 -52 104 104" role="img" aria-label={label} className={cx("shrink-0 overflow-visible", className)}>
+    <svg width={size} height={size} viewBox="-52 -52 104 104" role="img" aria-label={label} className={cx("shrink-0 overflow-visible", !earned && "opacity-70", className)}>
       {f.ring && (
         <polygon
           points={HEX_OUTER}
