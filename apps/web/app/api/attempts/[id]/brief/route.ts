@@ -5,7 +5,7 @@ import { ENERGY, runBrief } from "@underhood/game";
 import { getMission } from "@/lib/content";
 import { db } from "@/lib/env";
 import { inPhase, ownAttempt } from "@/lib/game";
-import { aiGrader, aiUsageUpdate } from "@/lib/grader";
+import { aiBudget, aiGrader, aiUsageUpdate } from "@/lib/grader";
 import { error, json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 
@@ -30,13 +30,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     await db().update(schema.attempts).set({ brief: body.data, phase: "deploy" }).where(eq(schema.attempts.id, a.id));
     return json({ manual: true, phase: "deploy" });
   }
-  const grader = aiGrader(user);
-  const r = await runBrief(m, body.data, a.id, grader);
+  const budget = aiBudget(user);
+  const r = await runBrief(m, body.data, a.id, aiGrader(budget));
   const energyUsed = a.energyUsed + ENERGY.generate;
   const writes = [
     db().update(schema.attempts).set({ brief: body.data, briefScore: r.briefScore, patchVariantId: r.variant.id, phase: "review", energyUsed }).where(eq(schema.attempts.id, a.id)),
   ] as const;
-  if (grader.calls) await db().batch([...writes, aiUsageUpdate(user, grader.calls)]);
+  if (budget.calls) await db().batch([...writes, aiUsageUpdate(user, budget.calls)]);
   else await writes[0];
-  return json({ briefScore: r.briefScore, covered: r.covered, missed: r.missed, patch: r.patch, energyUsed, phase: "review" });
+  return json({ briefScore: r.briefScore, covered: r.covered, missed: r.missed, feedback: r.feedback ?? null, patch: r.patch, energyUsed, phase: "review" });
 }

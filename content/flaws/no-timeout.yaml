@@ -1,0 +1,11 @@
+id: no-timeout
+category: other
+title: a fallback that never fires on a hang
+explanation: >-
+  The fallback only runs when the new path throws. A path that hangs never throws, so the
+  request waits as long as the slowest dependency does, flag or no flag.
+incident: "Quotes took 40 seconds during the launch. The old service was up the whole time."
+mutation: { kind: remove, text: "api.sleep(timeout)" }
+defaultDelayMissions: 1
+detectorTests:
+  - falls back when the new path is too slow

@@ -17,13 +17,15 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "underhood-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../packages/db/migrations" }
   ],
-  // No AI binding locally: Workers AI always calls Cloudflare, so local grading uses the keyword
-  // fallback and `pnpm dev` works without a Cloudflare login.
+  // AI is Claude (apps/web/lib/claude.ts), keyed by the ANTHROPIC_API_KEY secret. Without it,
+  // grading falls back to keywords and Echo to canned lines, so `pnpm dev` needs no key.
+  // Set CF_ACCOUNT_ID to route Claude calls through the AI Gateway named AI_GATEWAY_ID.
   "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
   "vars": {
     "APP_ENV": "local",
     "APP_URL": "http://localhost:3000",
     "AI_GATEWAY_ID": "underhood",
+    "CF_ACCOUNT_ID": "",
     "EMAIL_FROM": "Underhood <no-reply@kroking.dev>",
     // Cloudflare's public Turnstile test key (always passes). Real keys go in staging/production.
     "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
@@ -37,12 +39,12 @@
       "d1_databases": [
         { "binding": "DB", "database_name": "underhood-staging", "database_id": "REPLACE_WITH_STAGING_D1_ID", "migrations_dir": "../../packages/db/migrations" }
       ],
-      "ai": { "binding": "AI" },
       "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "2001", "simple": { "limit": 60, "period": 60 } }],
       "vars": {
         "APP_ENV": "staging",
         "APP_URL": "https://underhood-dev.kroking.dev",
         "AI_GATEWAY_ID": "underhood",
+        "CF_ACCOUNT_ID": "",
         "EMAIL_FROM": "Underhood <no-reply@kroking.dev>",
         "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
         "NEXT_PUBLIC_POSTHOG_KEY": ""
@@ -54,12 +56,12 @@
       "d1_databases": [
         { "binding": "DB", "database_name": "underhood-production", "database_id": "REPLACE_WITH_PRODUCTION_D1_ID", "migrations_dir": "../../packages/db/migrations" }
       ],
-      "ai": { "binding": "AI" },
       "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "3001", "simple": { "limit": 60, "period": 60 } }],
       "vars": {
         "APP_ENV": "production",
         "APP_URL": "https://underhood.kroking.dev",
         "AI_GATEWAY_ID": "underhood",
+        "CF_ACCOUNT_ID": "",
         "EMAIL_FROM": "Underhood <no-reply@kroking.dev>",
         "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "REPLACE_WITH_TURNSTILE_SITE_KEY",
         "NEXT_PUBLIC_POSTHOG_KEY": ""

@@ -1,15 +1,46 @@
 /**
- * Rubric grading. Keyword/concept matching is always available (and is the fallback); an LLM
- * grader can be layered on through the `Grader` interface (`grade(rubric, answer)`).
+ * Rubric grading. An LLM grader (Claude, in apps/web/lib/grader.ts) judges what an answer means,
+ * so any wording that states the idea earns it. Keyword matching is the offline fallback and is
+ * what the guest intro uses in the browser.
  */
-import type { Question, RubricItem } from "@underhood/content/schema";
+import type { ArtifactKind, Question, RubricItem, Spec } from "@underhood/content/schema";
 
+/** What the grader is judging, so the same rubric can be read in context. */
+export interface GradeTask {
+  kind: "brief" | "explain" | "write";
+  /** The question asked, or the mission objective for a brief. */
+  prompt: string;
+  artifact?: ArtifactKind;
+  /** The mission's declarative spec, rendered by `specText`. */
+  context?: string;
+}
+export interface ItemVerdict {
+  id: string;
+  covered: boolean;
+  /** One short sentence on what the answer did or didn't say for this item. */
+  note?: string;
+}
 export interface GradeResult {
   covered: string[];
   feedback?: string;
+  items?: ItemVerdict[];
   source: "keywords" | "llm";
 }
-export type Grader = (rubric: RubricItem[], answer: string) => Promise<GradeResult>;
+export type Grader = (rubric: RubricItem[], answer: string, task?: GradeTask) => Promise<GradeResult>;
+
+/** The spec as plain text for a grader or Echo prompt. */
+export function specText(spec: Spec) {
+  const req = spec.requirements.map((r) => `- [${r.id} · ${r.stage}] ${r.given ? `Given ${r.given}, w` : "W"}hen ${r.when}, then ${r.then}`);
+  return [
+    `Context: ${spec.context}`,
+    `Life-cycle stages: ${spec.stages.join(", ")}`,
+    `Requirements:\n${req.join("\n")}`,
+    spec.constraints.length ? `Constraints:\n${spec.constraints.map((c) => `- ${c}`).join("\n")}` : "",
+    spec.nonGoals.length ? `Non-goals:\n${spec.nonGoals.map((c) => `- ${c}`).join("\n")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/[`'"]/g, "").replace(/\s+/g, " ");
 
@@ -25,43 +56,50 @@ export interface Brief {
   edgeCases: string;
   doneWhen: string;
 }
-export const briefText = (b: Brief) => [b.goal, b.constraints, b.edgeCases, b.doneWhen].join("\n");
+export const briefText = (b: Brief) =>
+  [`Goal: ${b.goal}`, `Constraints: ${b.constraints}`, `Edge cases: ${b.edgeCases}`, `Done when: ${b.doneWhen}`].join("\n");
+const briefChars = (b: Brief) => [b.goal, b.constraints, b.edgeCases, b.doneWhen].join("").trim().length;
 
 /** Brief score 0-100 = rubric coverage. */
-export async function gradeBrief(rubric: RubricItem[], brief: Brief, grader: Grader = keywordGrader) {
-  if (!rubric.length) return { score: 100, covered: [] as string[] };
-  const text = briefText(brief);
-  if (text.trim().length < 12) return { score: 0, covered: [] };
-  const res = await grader(rubric, text);
+export async function gradeBrief(rubric: RubricItem[], brief: Brief, grader: Grader = keywordGrader, task?: GradeTask) {
+  if (!rubric.length) return { score: 100, covered: [] as string[], feedback: undefined as string | undefined, items: [] as ItemVerdict[] };
+  if (briefChars(brief) < 12) return { score: 0, covered: [], feedback: undefined, items: [] };
+  const res = await grader(rubric, briefText(brief), task);
   const covered = rubric.map((r) => r.id).filter((id) => res.covered.includes(id));
-  return { score: Math.round((covered.length / rubric.length) * 100), covered };
+  return { score: Math.round((covered.length / rubric.length) * 100), covered, feedback: res.feedback, items: res.items ?? [] };
 }
 
 export type Answer = { id: string; order?: string[]; text?: string; choice?: number };
+/** Longest free-text answer graded (a written artifact gets more room than an explanation). */
+export const MAX_ANSWER = { explain: 2000, write: 6000 } as const;
 
-/** Ownership: average of the questions, scaled to 30. Returns per-question 0..1 credit too. */
-export async function gradeOwnership(questions: Question[], answers: Answer[], grader: Grader = keywordGrader) {
-  const per: { id: string; credit: number; correct: unknown }[] = [];
-  for (const q of questions) {
-    const a = answers.find((x) => x.id === q.id);
-    let credit = 0;
-    let correct: unknown;
-    if (q.kind === "predict-order") {
-      correct = q.answer;
-      credit = a?.order && a.order.length === q.answer.length && a.order.every((v, i) => v === q.answer[i]) ? 1 : 0;
-    } else if (q.kind === "multiple-choice") {
-      correct = q.answer;
-      credit = a?.choice === q.answer ? 1 : 0;
-    } else {
-      correct = q.rubric.map((r) => r.label);
-      const text = (a?.text ?? "").slice(0, 2000);
-      if (text.trim().length >= 8) {
-        const res = await grader(q.rubric, text);
-        credit = q.rubric.filter((r) => res.covered.includes(r.id)).length / q.rubric.length;
+export interface QuestionResult {
+  id: string;
+  credit: number;
+  correct: unknown;
+  feedback?: string;
+  /** Per rubric item, for explain and write questions. */
+  items?: { label: string; covered: boolean; note?: string }[];
+}
+
+/** Ownership: average of the questions, scaled to 30. Free-text questions are graded in parallel. */
+export async function gradeOwnership(questions: Question[], answers: Answer[], grader: Grader = keywordGrader, context?: string) {
+  const per: QuestionResult[] = await Promise.all(
+    questions.map(async (q): Promise<QuestionResult> => {
+      const a = answers.find((x) => x.id === q.id);
+      if (q.kind === "predict-order") {
+        const ok = !!a?.order && a.order.length === q.answer.length && a.order.every((v, i) => v === q.answer[i]);
+        return { id: q.id, credit: ok ? 1 : 0, correct: q.answer };
       }
-    }
-    per.push({ id: q.id, credit, correct });
-  }
+      if (q.kind === "multiple-choice") return { id: q.id, credit: a?.choice === q.answer ? 1 : 0, correct: q.answer };
+      const correct = q.rubric.map((r) => r.label);
+      const text = (a?.text ?? "").slice(0, MAX_ANSWER[q.kind]);
+      if (text.trim().length < 8) return { id: q.id, credit: 0, correct, items: q.rubric.map((r) => ({ label: r.label, covered: false })) };
+      const res = await grader(q.rubric, text, { kind: q.kind, prompt: q.prompt, artifact: q.kind === "write" ? q.artifact : undefined, context });
+      const items = q.rubric.map((r) => ({ label: r.label, covered: res.covered.includes(r.id), note: res.items?.find((i) => i.id === r.id)?.note }));
+      return { id: q.id, credit: items.filter((i) => i.covered).length / q.rubric.length, correct, feedback: res.feedback, items };
+    }),
+  );
   const avg = per.length ? per.reduce((s, p) => s + p.credit, 0) / per.length : 0;
   return { score: Math.round(avg * 30), per };
 }
@@ -71,6 +109,7 @@ export function publicQuestions(questions: Question[]) {
   return questions.map((q) => {
     if (q.kind === "predict-order") return { id: q.id, kind: q.kind, prompt: q.prompt, code: q.code, options: shuffle(q.options, q.id) };
     if (q.kind === "multiple-choice") return { id: q.id, kind: q.kind, prompt: q.prompt, choices: q.choices };
+    if (q.kind === "write") return { id: q.id, kind: q.kind, prompt: q.prompt, artifact: q.artifact, scaffold: q.scaffold };
     return { id: q.id, kind: q.kind, prompt: q.prompt };
   });
 }

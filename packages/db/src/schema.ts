@@ -27,7 +27,7 @@ export const user = sqliteTable(
     completedCount: integer("completed_count").notNull().default(0),
     aiUsage: text("ai_usage", { enum: ["daily", "sometimes", "rarely"] }),
     settings: text("settings", { mode: "json" }).$type<{ reducedMotion?: boolean; sound?: boolean; echoSpeed?: number }>(),
-    // Workers AI grading cap (60/user/day): the day (YYYYMMDD) and the count used that day.
+    // Claude call cap (DAILY_CAP in apps/web/lib/grader.ts): the day (YYYYMMDD) and the count used that day.
     aiDay: integer("ai_day").notNull().default(0),
     aiCalls: integer("ai_calls").notNull().default(0),
   },

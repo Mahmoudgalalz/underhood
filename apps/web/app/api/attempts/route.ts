@@ -11,7 +11,7 @@ import { requireUser } from "@/lib/session";
 export const dynamic = "force-dynamic";
 const Body = z.object({ missionId: z.string().max(64) });
 
-/** Start (or resume) an attempt. Returns starter files, objective and acceptance criteria. */
+/** Start (or resume) an attempt. Returns starter files, the objective and the declarative spec. */
 export async function POST(req: Request) {
   const user = await requireUser(req);
   if (user instanceof Response) return user;

@@ -5,13 +5,30 @@ skills: [event-loop-order]
 type: assisted
 title: Double Charge
 objective: >-
-  Fares are taken from transit cards with a read, then a write. When two charges hit the same
-  card at once, one of them vanishes. Make charge count every payment, one at a time per
-  account, without slowing down other accounts.
-acceptance:
-  - 'A single charge takes the amount off the balance.'
-  - 'Charges that arrive together on one account all count.'
-  - "Different accounts don't wait for each other."
+  Every fare is taken exactly once, even when two charges hit the same card together.
+spec:
+  context: >-
+    Fares are taken from transit cards by reading the balance and writing the new one. Riders
+    tap at the same time on busy platforms, and some payments vanish.
+  stages: [requirements, design, review, testing]
+  requirements:
+    - id: R1
+      when: one charge is made
+      then: the balance drops by exactly that amount
+    - id: R2
+      given: several charges arrive on the same account at once
+      when: they all finish
+      then: the balance reflects every one of them
+    - id: R3
+      given: charges on two different accounts
+      when: they run at the same time
+      then: neither waits for the other
+  constraints:
+    - 'The balance is only read with api.getBalance and written with api.setBalance.'
+    - 'charge(account, amount) keeps its signature.'
+  nonGoals:
+    - Rejecting charges that overdraw the card.
+    - Persisting a queue across restarts.
 hints:
   - "Between `await getBalance` and `setBalance`, another charge can run. What did it read?"
   - "Chain each charge for an account onto the previous one's promise, so reads start after the last write."
@@ -161,3 +178,15 @@ ownershipQuestions:
       - "So errors are ignored"
       - "To run all accounts one at a time"
     answer: 1
+  - id: q-test-plan
+    kind: write
+    artifact: test-plan
+    prompt: >-
+      Before this goes to every station, write the test plan you'd want it to pass. Name the
+      checks, not the code.
+    scaffold: [Checks, What would make us block the release]
+    rubric:
+      - { id: single,     label: "A single charge takes off exactly the amount",                   stage: testing, keywords: ["single", "one charge", "exact", "amount"] }
+      - { id: concurrent, label: "Concurrent charges on one account all count",                    stage: testing, keywords: ["concurrent", "same time", "together", "parallel", "race", "simultaneous"] }
+      - { id: isolation,  label: "Charges on different accounts don't wait for each other",       stage: testing, keywords: ["different account", "other account", "independent", "don't wait", "isolation", "separate"] }
+      - { id: failure,    label: "A failed charge doesn't block or corrupt the next one",          stage: testing, keywords: ["fail", "error", "reject", "next charge", "blocked", "stuck"] }

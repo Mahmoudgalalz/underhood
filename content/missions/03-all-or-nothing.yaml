@@ -6,12 +6,28 @@ type: manual
 license: promise-combinators
 title: All or Nothing
 objective: >-
-  The ops dashboard loads four widgets at once. When one service is down, the whole dashboard
-  goes blank. Make loadDashboard show every widget that loaded, and mark the failed ones.
-acceptance:
-  - 'Every widget loads in parallel.'
-  - 'A failed widget comes back as { key, ok: false }; the others still show.'
-  - 'Widgets come back in the order of the keys.'
+  The dashboard shows every widget that loaded and marks the ones that didn't.
+spec:
+  context: >-
+    The ops dashboard loads several widgets, each from its own service. Services go down
+    independently. Today one failing service blanks the whole dashboard.
+  stages: [design, implementation, testing]
+  requirements:
+    - id: R1
+      when: the dashboard loads
+      then: every widget's request starts at once
+    - id: R2
+      given: one widget's service fails
+      when: the dashboard loads
+      then: 'that widget comes back as { key, ok: false } and every other widget still shows'
+    - id: R3
+      when: loadDashboard resolves
+      then: widgets are in the same order as the keys, whatever order they finished in
+  constraints:
+    - 'loadDashboard never rejects because of a single widget.'
+  nonGoals:
+    - Retrying failed widgets.
+    - Showing why a widget failed.
 hints:
   - "Promise.all rejects the moment one promise rejects. Is there a combinator that waits for all of them, whatever happens?"
   - "Promise.allSettled gives you { status, value } or { status, reason } for each promise, in order."

@@ -5,12 +5,27 @@ type: manual
 title: The Order of Things
 license: event-loop-order
 objective: >-
-  The shift board logs steps in the wrong order. Echo is locked for this one. Schedule each step
-  with the right tool so the board reads: lights on, badge in, check queue, open gates, first truck.
-acceptance:
-  - 'Only "lights on" is logged synchronously.'
-  - '"badge in" and "check queue" run as microtasks, before any timer.'
-  - '"open gates" runs on a timer, and "first truck" arrives after the gates open.'
+  The shift board reads, in order: lights on, badge in, check queue, open gates, first truck.
+spec:
+  context: >-
+    The shift board records the start-of-shift steps as they happen. Each step is scheduled from
+    startShift, and right now the board shows them out of order. Echo is locked for this one.
+  stages: [design, implementation, testing]
+  requirements:
+    - id: R1
+      when: startShift returns
+      then: '"lights on" is the only step already on the board'
+    - id: R2
+      when: the current task finishes
+      then: '"badge in" then "check queue" appear, before any timer fires'
+    - id: R3
+      when: the first timer fires
+      then: '"open gates" appears, and "first truck" appears only after it'
+  constraints:
+    - 'Every step is logged through the log callback, exactly once.'
+    - 'No step waits on a real delay: order comes from how each step is scheduled.'
+  nonGoals:
+    - Changing the step names or adding new steps.
 hints:
   - "Microtasks (queueMicrotask, Promise.then) all run before the next timer callback."
   - "To make something happen after the gates open, schedule it from inside the gates callback."

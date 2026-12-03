@@ -1,0 +1,209 @@
+id: m9-spec-first
+district: loop
+sortOrder: 9
+skills: [promise-combinators]
+type: assisted
+title: Spec First
+objective: >-
+  Callers asking for the same config at the same moment share one request, and nobody gets stale data.
+spec:
+  context: >-
+    When the city wakes up, dozens of services ask the config service for the same keys within a
+    few milliseconds of each other. Every ask is a separate request, and the config service falls
+    over. This shift starts before the code does: say exactly what "share the request" means,
+    then get Echo to build it.
+  stages: [requirements, design, implementation, review, testing]
+  requirements:
+    - id: R1
+      stage: requirements
+      given: several callers ask for the same key while a request for it is in flight
+      when: the request settles
+      then: they all get its result, and only one request was made
+    - id: R2
+      stage: requirements
+      given: callers ask for different keys at the same time
+      when: the requests run
+      then: each key gets its own request
+    - id: R3
+      stage: design
+      given: a request for a key has already settled
+      when: someone asks for that key again
+      then: a new request is made, so data is never older than one request
+    - id: R4
+      stage: design
+      given: a request fails
+      when: it settles
+      then: every caller waiting on it gets the error, and the next ask makes a fresh request
+  constraints:
+    - 'load(key) keeps its signature and resolves with what api.request(key) resolves with.'
+    - 'Results are not kept after a request settles.'
+  nonGoals:
+    - A time-based cache.
+    - Retrying failed requests.
+hints:
+  - "Keep the promise for each key while it's in flight. Who removes it, and when?"
+  - "finally runs whether the request worked or failed. then only runs when it worked."
+echoWhy:
+  - "the map stores the promise, so everyone asking shares it. that's the whole trick."
+  - "once the request is done the entry is cleaned up. standard memo pattern."
+  - "a failed request is still a settled request. callers handle it."
+starterFiles:
+  config.ts: |
+    import { api } from "api";
+
+    // Load a config value. Callers asking for the same key at the
+    // same time should share one request.
+    export function load(key: string) {
+      return api.request(key);
+    }
+solutionFiles:
+  config.ts: |
+    import { api } from "api";
+
+    const inFlight = new Map<string, Promise<{ key: string; ok: boolean }>>();
+
+    export function load(key: string) {
+      const pending = inFlight.get(key);
+      if (pending) return pending;
+      const p = api.request(key).finally(() => inFlight.delete(key));
+      inFlight.set(key, p);
+      return p;
+    }
+tests:
+  config.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { load } from "./config";
+
+    const requests = () => api.calls.filter((c) => c.fn === "request").length;
+
+    describe("load", () => {
+      it("shares one request between concurrent callers", async () => {
+        api.reset();
+        const all = await Promise.all([load("a"), load("a"), load("a")]);
+        expect(requests()).toBe(1);
+        expect(all.map((r) => r.key)).toEqual(["a", "a", "a"]);
+      });
+
+      it("keeps different keys separate", async () => {
+        api.reset();
+        await Promise.all([load("b"), load("c")]);
+        expect(requests()).toBe(2);
+      });
+
+      it("fetches again after the first request settles", async () => {
+        api.reset();
+        await load("d");
+        await load("d");
+        expect(requests()).toBe(2);
+      });
+
+      it("does not keep a failed request", async () => {
+        api.reset();
+        api.failOn("e");
+        await expect(load("e")).rejects.toThrow("request failed: e");
+        api.reset();
+        await expect(load("e")).resolves.toEqual({ key: "e", ok: true });
+      });
+
+      it("passes a failure to every waiter", async () => {
+        api.reset();
+        api.failOn("f");
+        const results = await Promise.allSettled([load("f"), load("f")]);
+        expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+        expect(requests()).toBe(1);
+      });
+    });
+briefRubric:
+  - { id: share,     label: "Concurrent callers for one key share a single request", stage: requirements, keywords: ["share", "same request", "one request", "dedup", "coalesce", "single flight", "in flight", "in-flight"] }
+  - { id: per-key,   label: "Different keys don't share",                          stage: requirements, keywords: ["per key", "different key", "each key", "separate"] }
+  - { id: fresh,     label: "A new ask after it settles makes a new request",      stage: design,       keywords: ["again", "fresh", "stale", "not cache", "no cache", "after it settles", "after it finishes", "evict", "remove", "delete"] }
+  - { id: failure,   label: "A failure reaches every waiter and isn't kept",       stage: design,       keywords: ["fail", "error", "reject"] }
+patchVariants:
+  - id: m9-low
+    tier: low
+    flaws: [memo-forever]
+    flawLines: { config.ts: [3, 8, 9] }
+    echoMessage: "done. memoized load so the config service only sees each key once. ship it?"
+    files:
+      config.ts: |
+        import { api } from "api";
+
+        const cache = new Map<string, Promise<{ key: string; ok: boolean }>>();
+
+        export function load(key: string) {
+          const hit = cache.get(key);
+          if (hit) return hit;
+          const p = api.request(key);
+          cache.set(key, p);
+          return p;
+        }
+  - id: m9-mid
+    tier: mid
+    flaws: [cached-rejection]
+    flawLines: { config.ts: [8] }
+    echoMessage: "done. in-flight requests are shared and cleaned up when they come back. ship it?"
+    files:
+      config.ts: |
+        import { api } from "api";
+
+        const inFlight = new Map<string, Promise<{ key: string; ok: boolean }>>();
+
+        export function load(key: string) {
+          const pending = inFlight.get(key);
+          if (pending) return pending;
+          const p = api.request(key).then((v) => (inFlight.delete(key), v));
+          inFlight.set(key, p);
+          return p;
+        }
+  - id: m9-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. one request per key while it's in flight, cleared on success or failure."
+    files:
+      config.ts: |
+        import { api } from "api";
+
+        const inFlight = new Map<string, Promise<{ key: string; ok: boolean }>>();
+
+        export function load(key: string) {
+          const pending = inFlight.get(key);
+          if (pending) return pending;
+          const p = api.request(key).finally(() => inFlight.delete(key));
+          inFlight.set(key, p);
+          return p;
+        }
+ownershipQuestions:
+  - id: q-reqs
+    kind: write
+    artifact: requirements
+    prompt: >-
+      A teammate is about to reuse load() for the pricing service. Write the requirements it
+      has to meet, so they can check their version against them. Any format: a list, Given/When/Then,
+      or prose.
+    scaffold: [Given / When / Then, Out of scope]
+    rubric:
+      - { id: share,   label: "Concurrent asks for one key share one request",       stage: requirements, keywords: ["share", "one request", "single", "dedup", "same time", "concurrent"] }
+      - { id: per-key, label: "Different keys get their own requests",              stage: requirements, keywords: ["different key", "each key", "per key", "separate"] }
+      - { id: fresh,   label: "Asking again after it settles makes a new request",  stage: requirements, keywords: ["again", "new request", "fresh", "not cached", "stale"] }
+      - { id: failure, label: "A failure goes to every waiter and the next ask retries it", stage: requirements, keywords: ["fail", "error", "reject"] }
+  - id: q-finally
+    kind: multiple-choice
+    prompt: "Why is the entry removed in finally rather than in then?"
+    choices:
+      - "finally runs sooner than then"
+      - "then only runs on success, so a failed request would stay in the map"
+      - "then would remove the entry twice"
+      - "There's no difference; it's style"
+    answer: 1
+  - id: q-design
+    kind: write
+    artifact: design-note
+    prompt: >-
+      In a short design note, say why load() shares in-flight requests instead of caching results
+      for a while, and name one risk of the choice.
+    rubric:
+      - { id: load,      label: "It cuts duplicate load on the config service",        stage: design, keywords: ["load", "duplicate", "fewer requests", "traffic", "falls over", "stampede", "thundering"] }
+      - { id: freshness, label: "Data is never older than one request (no stale cache)", stage: design, keywords: ["fresh", "stale", "up to date", "never older", "no ttl", "invalidat"] }
+      - { id: risk,      label: "Names a real risk: a slow or hung request holds up every caller, or one failure fails them all", stage: design, keywords: ["slow", "hang", "hung", "timeout", "all fail", "every caller", "blocks", "fan out"] }

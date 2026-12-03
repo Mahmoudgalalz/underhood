@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { and, eq, lte } from "drizzle-orm";
 import { schema } from "@underhood/db";
-import { finish, ownershipQuestions, rankFor, type ReviewInput } from "@underhood/game";
+import { finish, MAX_ANSWER, ownershipQuestions, rankFor, type ReviewInput } from "@underhood/game";
 import { flaws, getMission } from "@/lib/content";
 import { db } from "@/lib/env";
 import { inPhase, licensesOf, ownAttempt, scheduleConsequence } from "@/lib/game";
-import { aiGrader, aiUsageUpdate } from "@/lib/grader";
+import { aiBudget, aiGrader, aiUsageUpdate } from "@/lib/grader";
 import { error, json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { purgeProfile } from "@/lib/profile";
@@ -24,8 +24,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
 const Body = z.object({
   answers: z
-    .array(z.object({ id: z.string().max(64), order: z.array(z.string().max(200)).max(10).optional(), text: z.string().max(2000).optional(), choice: z.number().int().optional() }))
-    .max(3),
+    .array(z.object({ id: z.string().max(64), order: z.array(z.string().max(200)).max(10).optional(), text: z.string().max(MAX_ANSWER.write).optional(), choice: z.number().int().optional() }))
+    .max(4),
 });
 
 /**
@@ -43,7 +43,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!body.success) return error(400, "bad_request");
   const m = getMission(a.missionId)!;
   const review = ((a.answers as { review?: ReviewInput }[] | null)?.[0]?.review ?? null) as ReviewInput | null;
-  const grader = aiGrader(user);
+  const budget = aiBudget(user);
+  const grader = aiGrader(budget);
   const r = await finish(
     m,
     { briefScore: a.briefScore, variantId: a.patchVariantId, review, testsPassed: !!a.testsPassed, answers: body.data.answers, energyUsed: a.energyUsed },
@@ -87,7 +88,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   writes.push(
     db().update(C).set({ status: "fired", firedAt: now }).where(and(eq(C.userId, user.id), eq(C.status, "scheduled"), lte(C.fireAfterCompletions, completed))),
   );
-  if (grader.calls) writes.push(aiUsageUpdate(user, grader.calls));
+  if (budget.calls) writes.push(aiUsageUpdate(user, budget.calls));
   await db().batch(writes as [any, ...any[]]);
 
   const fired = await db().select({ id: C.id }).from(C).where(and(eq(C.userId, user.id), eq(C.status, "fired"), eq(C.firedAt, now)));

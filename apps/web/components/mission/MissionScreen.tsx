@@ -18,6 +18,7 @@ import { Drawer } from "./Drawer";
 import { Ownership } from "./Ownership";
 import { Result } from "./Result";
 import { ReviewDiff, type FlaggedLine } from "./ReviewDiff";
+import { SpecView } from "./SpecView";
 import { Viewport } from "./Viewport";
 import { track } from "@/lib/client/analytics";
 
@@ -84,7 +85,7 @@ export function MissionScreen({
   const [energyUsed, setEnergyUsed] = useState(0);
 
   const [brief, setBrief] = useState<Brief>({ goal: "", constraints: "", edgeCases: "", doneWhen: "" });
-  const [briefInfo, setBriefInfo] = useState<{ score: number; covered: string[]; missed: string[] } | null>(null);
+  const [briefInfo, setBriefInfo] = useState<{ score: number; covered: string[]; missed: { label: string; note?: string }[]; feedback?: string | null } | null>(null);
   const [patch, setPatch] = useState<{ files: Files; echoMessage: string } | null>(null);
   const [files, setFiles] = useState<Files>({});
   const [activeFile, setActiveFile] = useState("");
@@ -181,7 +182,7 @@ export function MissionScreen({
         setTab("code");
         return;
       }
-      setBriefInfo({ score: r.briefScore ?? 0, covered: (r.covered ?? []).map((c) => c.label), missed: (r.missed ?? []).map((c) => c.label) });
+      setBriefInfo({ score: r.briefScore ?? 0, covered: (r.covered ?? []).map((c) => c.label), missed: r.missed ?? [], feedback: r.feedback });
       if (r.energyUsed !== undefined) setEnergyUsed(r.energyUsed);
       if (r.patch) {
         setPatch(r.patch);
@@ -209,7 +210,7 @@ export function MissionScreen({
     say(action === "hint" ? "give me a hint." : `why line ${line}?`, "you");
     setTab("echo");
     try {
-      const r = await driver.echo(action, line);
+      const r = await driver.echo(action, line, action === "why" ? flagged[flagged.length - 1]?.file : undefined);
       setEnergyUsed(r.energyUsed);
       say(r.message);
     } catch (e) {
@@ -322,7 +323,7 @@ export function MissionScreen({
       <main className="mx-auto max-w-[720px] px-6 py-12">
         <p className="mb-2 font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">{district}</p>
         <h1 className="mb-8 font-display text-display-sm font-semibold">{state.mission.title}</h1>
-        <Result result={result} manual={manual} nextHref={nextHref} retry={retry} after={afterResult?.(result)} />
+        <Result result={result} manual={manual} nextHref={nextHref} retry={retry} after={afterResult?.(result)} questions={questions} />
       </main>
     );
 
@@ -390,18 +391,7 @@ export function MissionScreen({
               <div className="min-h-0 flex-1 overflow-auto" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
                 {tab === "brief" && (
                   <div className="space-y-5 p-6">
-                    <div>
-                      <p className="mb-1 font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">objective</p>
-                      <p className="text-body">{state.mission.objective}</p>
-                    </div>
-                    <div>
-                      <p className="mb-1 font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">acceptance</p>
-                      <ul className="list-disc space-y-1 pl-5 text-small text-text-secondary">
-                        {state.mission.acceptance.map((a) => (
-                          <li key={a}>{a}</li>
-                        ))}
-                      </ul>
-                    </div>
+                    <SpecView objective={state.mission.objective} spec={state.mission.spec} />
                     <form
                       className="space-y-4"
                       onSubmit={(e) => {
@@ -431,7 +421,20 @@ export function MissionScreen({
                             Brief score <span className="font-mono text-brand-amber">{briefInfo.score}</span>/100
                           </p>
                           {briefInfo.covered.length > 0 && <p className="text-status-success">Covered: {briefInfo.covered.join(", ")}</p>}
-                          {briefInfo.missed.length > 0 && <p className="text-text-secondary">Missed: {briefInfo.missed.join(", ")}</p>}
+                          {briefInfo.missed.length > 0 && (
+                            <div className="text-text-secondary">
+                              <p>Missed:</p>
+                              <ul className="list-disc pl-5">
+                                {briefInfo.missed.map((m) => (
+                                  <li key={m.label}>
+                                    {m.label}
+                                    {m.note ? <span className="text-text-subtle"> · {m.note}</span> : null}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {briefInfo.feedback && <p className="mt-2 text-text-primary">{briefInfo.feedback}</p>}
                         </div>
                       )}
                       {phase === "brief" && (

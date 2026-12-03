@@ -6,13 +6,31 @@ type: manual
 license: bounded-concurrency
 title: Rush Hour
 objective: >-
-  Fifty trucks need to clear the gate, and the gate takes three at a time. runAll sends every
-  job at once and jams it. Run the jobs with at most `limit` in flight, keep all lanes busy,
-  and return the results in the order of the keys.
-acceptance:
-  - 'Every job runs once.'
-  - 'Never more than `limit` (default 3) jobs in flight, and the lanes stay full.'
-  - 'Results come back in the order of the keys.'
+  Every truck clears the gate, never more than the gate can take at once, with no lane sitting idle.
+spec:
+  context: >-
+    Fifty trucks need to clear a gate that handles a fixed number at a time. Jobs take different
+    amounts of time. Sending every job at once jams the gate.
+  stages: [design, implementation, testing]
+  requirements:
+    - id: R1
+      when: runAll is called
+      then: every job runs exactly once
+    - id: R2
+      when: jobs are running
+      then: at most `limit` (default 3) are in flight at any moment
+    - id: R3
+      given: jobs are still waiting
+      when: a job finishes
+      then: the next job starts straight away, so the lanes stay full
+    - id: R4
+      when: runAll resolves
+      then: results are in the order of the keys
+  constraints:
+    - 'runAll(keys, limit = 3) keeps its signature.'
+  nonGoals:
+    - Retrying failed jobs.
+    - Prioritising some jobs over others.
 hints:
   - "Start `limit` workers. Each one takes the next job off a shared index until none are left."
   - "Write each result into its slot (results[i]) so the order doesn't depend on which job finishes first."

@@ -16,13 +16,13 @@ Everything runs on Cloudflare's **free** plans:
 | Workers (Free) + Static Assets | The Next.js app (via OpenNext) and its API. Static files are free and don't count toward requests. |
 | Workers Custom Domains | `underhood.kroking.dev` / `underhood-dev.kroking.dev`, DNS + TLS created on deploy |
 | D1 | Per-user data (one database per environment), Time Travel backups |
-| Workers AI + AI Gateway | Grading briefs and free-text answers, with caching and logs |
+| AI Gateway (optional) | Logs and caching for Claude calls (set `CF_ACCOUNT_ID`) |
 | Workers Rate Limiting binding | Per-user/IP API limits without D1 or KV writes |
 | Turnstile | Bot check on email sign-in and the waitlist |
 | Workers Logs (observability) | Request logs and CPU time per route |
 | Cache API | Public profile pages cached at the edge for 5 minutes |
 
-Outside Cloudflare (both free tiers): Resend for magic-link email, PostHog for analytics.
+Outside Cloudflare: Claude Haiku 5.5 through the Anthropic API for grading and Echo's replies (paid per token: about $0.0003 per grading call, capped at 80 calls per player per day), Resend for magic-link email and PostHog for analytics (both free tiers). Without `ANTHROPIC_API_KEY`, grading falls back to keyword matching and Echo to canned lines, so local dev needs no key.
 
 ## Local development
 

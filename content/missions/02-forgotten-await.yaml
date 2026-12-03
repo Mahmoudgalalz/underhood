@@ -5,12 +5,34 @@ skills: [event-loop-order]
 type: assisted
 title: Forgotten Await
 objective: >-
-  The dispatch office marks a batch as shipped before any truck has arrived.
-  Make shipAll wait for every delivery, then return the ids in the order given.
-acceptance:
-  - shipAll resolves only after every package is delivered.
-  - It returns the ids in the order they were passed in.
-  - A failed delivery makes shipAll reject.
+  A batch counts as shipped only once every package in it has been delivered.
+spec:
+  context: >-
+    The dispatch office ships a batch of packages and reports the batch as shipped. Deliveries
+    take different amounts of time and can fail. Right now batches are reported shipped before
+    any truck arrives.
+  stages: [requirements, implementation, review, testing]
+  requirements:
+    - id: R1
+      when: shipAll is called with a list of ids
+      then: every package is shipped exactly once
+    - id: R2
+      when: shipAll resolves
+      then: every delivery in the batch has already arrived
+    - id: R3
+      given: deliveries finish in a different order than they were requested
+      when: shipAll resolves
+      then: it returns the ids in the order they were passed in
+    - id: R4
+      given: one delivery fails
+      when: the batch is shipped
+      then: shipAll rejects with that delivery's error
+  constraints:
+    - 'Deliveries in a batch run at the same time, not one after another.'
+    - 'shipAll(ids) keeps its signature.'
+  nonGoals:
+    - Retrying a failed delivery.
+    - Cancelling deliveries that are still in flight after a failure.
 hints:
   - "forEach doesn't wait for the promises its callback returns. What does map give you instead?"
   - "Promise.all rejects as soon as one promise rejects. That's what you want here."
