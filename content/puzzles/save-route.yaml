@@ -1,0 +1,17 @@
+id: save-route
+file: planner.ts
+code: |
+  export async function saveRoute(route: Route) {
+    try {
+      await api.save(route);
+      cache.set(route.id, route);
+    } catch (err) {
+      cache.delete(route.id);
+      throw err;
+    }
+  }
+flaws:
+  - flaw: swallowed-error
+    why: "The failure is cleaned up and then dropped, so the planner shows \"saved\" for a route that never was."
+  - flaw: missing-await
+    why: "The cache is updated before the save finishes, and a failed save rejects where no catch can see it."

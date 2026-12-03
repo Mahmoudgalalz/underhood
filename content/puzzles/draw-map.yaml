@@ -1,0 +1,19 @@
+id: draw-map
+file: map.ts
+code: |
+  export async function drawMap(tiles: Tile[], chunk = 100) {
+    for (let i = 0; i < tiles.length; i += chunk) {
+      for (const t of tiles.slice(i, i + chunk)) paint(t);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    status.textContent = "map ready";
+  }
+flaws:
+  - flaw: sync-loop-blocking
+    why: "With no yield between chunks the whole map paints in one go, and the page can't respond until it ends."
+  - flaw: microtask-yield
+    mutation:
+      kind: replace
+      from: "await new Promise((r) => setTimeout(r, 0))"
+      to: "await Promise.resolve()"
+    why: "Promise.resolve() only queues a microtask, which runs before any click or paint gets a turn."

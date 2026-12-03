@@ -18,6 +18,10 @@ export function TopBar({ me }: { me: Me | null }) {
       <Wordmark href={u ? "/city" : "/"} />
       {u ? (
         <div className="flex items-center gap-5">
+          <nav aria-label="Daily and timed modes" className="flex gap-4 text-small text-text-secondary max-md:hidden">
+            <Link href="/daily" className="hover:text-text-primary">Daily Diff</Link>
+            <Link href="/gauntlet" className="hover:text-text-primary">Gauntlet</Link>
+          </nav>
           <RankChip rank={u.rank} />
           <XpReadout xp={u.xp} next={me?.nextRank ?? null} rank={u.rank} />
           <span className="flex items-center gap-1.5 text-small text-text-secondary" aria-label={`${me?.licenses?.length ?? 0} licenses`}>

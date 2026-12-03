@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { districts, licenses, missions } from "@underhood/content";
 import { HeroStreet, Skyline } from "@/components/landing/HeroStreet";
-import { LandingNav, LandingViewed, PlayCta, Waitlist } from "@/components/landing/client";
+import { ChallengeFriend, LandingNav, LandingViewed, PlayCta, Waitlist } from "@/components/landing/client";
 import { CityScout, Licenses, PhaseTabs, PredictOrder, SpotTheBug } from "@/components/landing/play";
 import { RankUpToast, ShiftObjectives, ShiftProvider, XpChip } from "@/components/landing/shift";
 import { Wordmark } from "@/components/shell/Wordmark";
@@ -104,6 +104,7 @@ export default function Home() {
         <Band id="bug">
           <Head title="Echo says this is fine." sub="Click the line you wouldn't ship. Two tries." xp={40} />
           <SpotTheBug />
+          <ChallengeFriend />
         </Band>
 
         <Band id="order" alt>

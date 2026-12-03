@@ -48,7 +48,10 @@ export type AnalyticsEvent =
   | "phase_timed"
   | "energy_spent"
   | "hint_used"
-  | "review_correct";
+  | "review_correct"
+  | "daily_answered"
+  | "daily_shared"
+  | "gauntlet_finished";
 
 export function track(event: AnalyticsEvent, properties: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;

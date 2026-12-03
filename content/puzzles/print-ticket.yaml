@@ -1,0 +1,18 @@
+id: print-ticket
+file: tickets.ts
+code: |
+  export async function printTicket(id: string) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await api.print(id);
+      } catch {
+        await api.sleep(500);
+      }
+    }
+    throw new Error(`printer for ${id} is down`);
+  }
+flaws:
+  - flaw: fake-api
+    why: "Promise.delay doesn't exist in JavaScript, so the retry path throws a TypeError the first time a print fails."
+  - flaw: missing-await
+    why: "Returning the promise without await lets its rejection skip the catch, so a failed print is never retried."

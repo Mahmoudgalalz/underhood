@@ -1,0 +1,17 @@
+id: next-tram
+file: tram.ts
+code: |
+  export async function nextTram(stop: string): Promise<string> {
+    try {
+      const eta = await api.request(`eta:${stop}`);
+      return `Next tram in ${eta} min`;
+    } catch (err) {
+      log.warn("eta lookup failed", err);
+      throw err;
+    }
+  }
+flaws:
+  - flaw: missing-await
+    why: "eta is a promise, so the board reads \"Next tram in [object Promise] min\"."
+  - flaw: swallowed-error
+    why: "The catch logs and moves on, so a failed lookup resolves to undefined and the caller never knows."

@@ -8,7 +8,11 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { districtFile, docsFile, flawSchema, missionSchema, type Flaw, type Mission } from "../src/schema";
+import ts from "typescript";
+import { districtFile, docsFile, flawSchema, missionSchema, puzzleSchema, type CleanSnippet, type Flaw, type Mission, type Puzzle, type PuzzleSource } from "../src/schema";
+// The mutation engine lives in @underhood/game, which depends on this package; import the file
+// directly (it is self-contained) rather than create a package cycle.
+import { mutate } from "../../game/src/mutate";
 
 const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const root = resolve(pkg, "../../content");
@@ -73,6 +77,60 @@ for (const l of world?.licenses ?? []) {
   const later = missions.filter((m) => proof && m.sortOrder > proof.sortOrder && m.ownershipQuestions.some((q) => q.skill === l.id));
   if (!later.length) errors.push(`license ${l.id}: no later mission has a question it delegates`);
 }
+
+// ---- Puzzles (Daily Diff, Review Gauntlet) ----
+const puzzleSources = yamls("puzzles").map((f) => load<PuzzleSource>(f, puzzleSchema)).filter(Boolean) as PuzzleSource[];
+const parses = (file: string, code: string) => {
+  const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const diags = (sf as unknown as { parseDiagnostics: ts.DiagnosticWithLocation[] }).parseDiagnostics;
+  return diags.map((d) => `line ${sf.getLineAndCharacterOfPosition(d.start).line + 1}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`);
+};
+const trimEnd = (s: string) => s.replace(/\s+$/, "");
+const puzzles: Puzzle[] = [];
+const cleanSnippets: CleanSnippet[] = [];
+for (const p of puzzleSources) {
+  const code = trimEnd(p.code);
+  for (const e of parses(p.file, code)) errors.push(`puzzles/${p.id}: correct code does not parse (${e})`);
+  cleanSnippets.push({ id: p.id, base: p.id, file: p.file, code });
+  const seen = new Set<string>();
+  for (const f of p.flaws) {
+    const flaw = flawById.get(f.flaw);
+    if (!flaw) {
+      errors.push(`puzzles/${p.id}: unknown flaw ${f.flaw}`);
+      continue;
+    }
+    if (seen.has(f.flaw)) errors.push(`puzzles/${p.id}: flaw ${f.flaw} listed twice`);
+    seen.add(f.flaw);
+    try {
+      const r = mutate(code, f.mutation ?? flaw.mutation);
+      if (!r.lines.length) throw new Error("no changed line");
+      for (const e of parses(p.file, r.code)) errors.push(`puzzles/${p.id}/${f.flaw}: mutated code does not parse (${e})`);
+      puzzles.push({ id: `${p.id}/${f.flaw}`, base: p.id, file: p.file, code: r.code, flaw: flaw.id, category: flaw.category, title: flaw.title, why: f.why, lines: r.lines });
+    } catch (err) {
+      errors.push(`puzzles/${p.id}/${f.flaw}: mutation does not apply: ${(err as Error).message}`);
+    }
+  }
+}
+// Mission patch variants with exactly one flaw (and its lines in one file) double as puzzles;
+// clean variants join the Gauntlet's clean pool.
+const firstSentence = (s: string) => (s.match(/^.*?[.!?](\s|$)/)?.[0] ?? s).trim();
+for (const m of missions)
+  for (const v of m.patchVariants) {
+    const files = Object.entries(v.files);
+    if (files.length !== 1) continue;
+    const [file, raw] = files[0]!;
+    const code = trimEnd(raw);
+    if (code.split("\n").length > 16) continue;
+    if (!v.flaws.length) cleanSnippets.push({ id: v.id, base: m.id, file, code });
+    else if (v.flaws.length === 1 && v.flawLines[file]?.length) {
+      const flaw = flawById.get(v.flaws[0]!);
+      if (flaw) puzzles.push({ id: v.id, base: m.id, file, code, flaw: flaw.id, category: flaw.category, title: flaw.title, why: firstSentence(flaw.explanation), lines: v.flawLines[file]! });
+    }
+  }
+if (puzzles.length < 30) errors.push(`puzzles: only ${puzzles.length} (snippet, flaw) combos; a month of Daily Diffs needs at least 30`);
+const pids = puzzles.map((p) => p.id);
+for (const d of pids.filter((id, i) => pids.indexOf(id) !== i)) errors.push(`puzzles: duplicate id ${d}`);
+
 const ids = [...missions.map((m) => m.id), ...flaws.map((f) => f.id)];
 for (const d of ids.filter((id, i) => ids.indexOf(id) !== i)) errors.push(`duplicate id ${d}`);
 
@@ -113,6 +171,29 @@ const flawsTs = `${header}import type { Flaw } from "../src/schema";
 /** Flaw explanations are revealed after Deploy, so the library itself is public. */
 export const flawLibrary: Flaw[] = ${JSON.stringify(flaws, null, 2)};
 `;
+// Daily order: a stable hash order, nudged so neighbouring days differ in snippet and, where
+// possible, in category. Adding a puzzle reshuffles the order, which only moves future days.
+const fnv = (s: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+};
+const pool = [...puzzles].sort((a, b) => fnv(a.id) - fnv(b.id) || a.id.localeCompare(b.id));
+const dailyOrder: Puzzle[] = [];
+while (pool.length) {
+  const last = dailyOrder[dailyOrder.length - 1];
+  let i = pool.findIndex((p) => !last || (p.base !== last.base && p.category !== last.category));
+  if (i < 0) i = pool.findIndex((p) => p.base !== last!.base);
+  dailyOrder.push(...pool.splice(Math.max(0, i), 1));
+}
+const puzzlesTs = `${header}// Carries answers: import from server code only (Route Handlers), never from a client component.
+import type { CleanSnippet, Puzzle } from "../src/schema";
+/** Flawed snippets in Daily Diff order (day n gets entry (n - 1) % length). */
+export const puzzles: Puzzle[] = ${JSON.stringify(dailyOrder, null, 2)};
+/** Correct snippets: the Gauntlet's clean diffs. */
+export const cleanSnippets: CleanSnippet[] = ${JSON.stringify(cleanSnippets, null, 2)};
+`;
+
 if (!checkOnly) {
   mkdirSync(join(pkg, "generated"), { recursive: true });
   writeFileSync(join(pkg, "generated/intro.ts"), introTs);
@@ -120,5 +201,6 @@ if (!checkOnly) {
   writeFileSync(join(pkg, "generated/docs.ts"), docsTs);
   writeFileSync(join(pkg, "generated/public.ts"), pub);
   writeFileSync(join(pkg, "generated/server.ts"), server);
+  writeFileSync(join(pkg, "generated/puzzles.ts"), puzzlesTs);
 }
-console.log(`content: ${missions.length} missions, ${flaws.length} flaws, ${world!.licenses.length} licenses ${checkOnly ? "checked" : "compiled"}`);
+console.log(`content: ${missions.length} missions, ${flaws.length} flaws, ${world!.licenses.length} licenses, ${puzzles.length} puzzles (${cleanSnippets.length} clean) ${checkOnly ? "checked" : "compiled"}`);

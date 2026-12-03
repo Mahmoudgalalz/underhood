@@ -1,0 +1,17 @@
+id: route-cache
+file: routes.ts
+code: |
+  const inFlight = new Map<string, Promise<Route>>();
+
+  export function route(key: string): Promise<Route> {
+    const pending = inFlight.get(key);
+    if (pending) return pending;
+    const p = api.route(key).finally(() => inFlight.delete(key));
+    inFlight.set(key, p);
+    return p;
+  }
+flaws:
+  - flaw: memo-forever
+    why: "The entry is never deleted, so every later call gets the first route forever, even after it changes."
+  - flaw: cached-rejection
+    why: "The entry is only cleared on success, so one failed lookup is served to every caller from then on."

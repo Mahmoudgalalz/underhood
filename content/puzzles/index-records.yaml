@@ -1,0 +1,21 @@
+id: index-records
+file: indexer.ts
+code: |
+  export async function indexRecords(records: Rec[], onProgress: (n: number) => void) {
+    for (let i = 0; i < records.length; i++) {
+      addToIndex(records[i]);
+      if (i % 200 === 0) {
+        onProgress(i);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+  }
+flaws:
+  - flaw: microtask-yield
+    mutation:
+      kind: replace
+      from: "await new Promise((r) => setTimeout(r, 0))"
+      to: "await Promise.resolve()"
+    why: "A microtask never lets the browser paint, so the progress bar jumps from 0 to done."
+  - flaw: sync-loop-blocking
+    why: "Nothing yields any more, so progress callbacks fire but the page can't repaint until all records are done."

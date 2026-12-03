@@ -8,7 +8,8 @@
     "./schema": "./src/schema.ts",
     "./intro": "./generated/intro.ts",
     "./flaws": "./generated/flaws.ts",
-    "./docs": "./generated/docs.ts"
+    "./docs": "./generated/docs.ts",
+    "./puzzles": "./generated/puzzles.ts"
   },
   "scripts": {
     "build": "tsx scripts/compile.ts",
