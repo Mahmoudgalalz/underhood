@@ -22,7 +22,7 @@ for (const m of loop) {
   const clean = m.patchVariants.find((v) => v.flaws.length === 0);
   const flawed = m.patchVariants.find((v) => v.flaws.length > 0);
   if (!m.patchVariants.length) s.attempts.push(att(m.id, { energyUsed: 0 }));
-  else if (m.type === "hunt") s.attempts.push(att(m.id, { variantId: flawed!.id, verdict: "reject", rejectCategory: "wrong-api" }));
+  else if (m.type === "hunt") s.attempts.push(att(m.id, { variantId: flawed!.id, verdict: "reject", rejectCategory: "wrong-api", verify: flawed!.claims.map((c) => ({ id: c.id, real: c.real })) }));
   else s.attempts.push(att(m.id, { variantId: (clean ?? flawed)!.id, verdict: clean ? "approve" : "reject" }));
 }
 s.licenses = ["event-loop-order", "promise-combinators", "bounded-concurrency"];

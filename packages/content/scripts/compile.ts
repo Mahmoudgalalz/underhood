@@ -213,6 +213,7 @@ export const cleanSnippets: CleanSnippet[] = ${JSON.stringify(cleanSnippets, nul
 const learningCheckTs = `${header}import type { LearningCheck } from "../src/schema";
 /** Graded in the browser (guests too), so the answers ship. See content/learning-check.yaml. */
 export const learningCheck: LearningCheck = ${JSON.stringify(learningCheck, null, 2)};
+`;
 const badgesTs = `${header}import type { Badge, BadgeTier } from "../src/schema";
 export type { Badge, BadgeTier };
 export const badges: Badge[] = ${JSON.stringify(badges, null, 2)};
@@ -230,5 +231,4 @@ if (!checkOnly) {
   writeFileSync(join(pkg, "generated/server.ts"), server);
   writeFileSync(join(pkg, "generated/puzzles.ts"), puzzlesTs);
 }
-console.log(`content: ${missions.length} missions, ${flaws.length} flaws, ${world!.licenses.length} licenses, ${puzzles.length} puzzles (${cleanSnippets.length} clean) ${checkOnly ? "checked" : "compiled"}`);
-console.log(`content: ${missions.length} missions, ${flaws.length} flaws, ${world!.licenses.length} licenses, ${badges.length} badges ${checkOnly ? "checked" : "compiled"}`);
+console.log(`content: ${missions.length} missions, ${flaws.length} flaws, ${world!.licenses.length} licenses, ${badges.length} badges, ${puzzles.length} puzzles (${cleanSnippets.length} clean) ${checkOnly ? "checked" : "compiled"}`);

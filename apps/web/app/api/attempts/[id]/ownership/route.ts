@@ -90,7 +90,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         ownershipScore: b.ownership,
         totalScore: b.total,
         // `settle` holds the real value of pending parts; it never reaches the client.
-        breakdown: { ...b, xpGain, settle: r.settleParts },
+        breakdown: { ...b, xpGain, settle: r.settleParts, ...(a.shipped?.eventCapHit ? { eventCapHit: true } : {}) },
         completedAt: now,
         answers: [{ review: (a.answers as { review?: unknown }[] | null)?.[0]?.review ?? null }, ...body.data.answers],
       })
@@ -115,7 +115,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   await purgeProfile(user.handle);
   return json({
-    breakdown: { ...b, xpGain },
+    breakdown: { ...b, xpGain, ...(a.shipped?.eventCapHit ? { eventCapHit: true } : {}) },
     ownership: r.ownership,
     reveal: r.reveal,
     replay: r.replay,

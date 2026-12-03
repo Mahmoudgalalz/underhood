@@ -1,4 +1,5 @@
 "use client";
+import { setReportAttempt } from "@/lib/client/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -162,6 +163,12 @@ export function MissionScreen({
       leave();
     };
   }, [missionId]);
+  // "Report a problem" attaches the attempt.
+  const attemptId = state?.attemptId;
+  useEffect(() => {
+    setReportAttempt(attemptId ?? null);
+    return () => setReportAttempt(null);
+  }, [attemptId]);
   const say = useCallback((text: string, who: EchoLine["who"] = "echo") => setEchoLog((l) => [...l, { who, text }]), []);
 
   // The order shown is a valid (if unchanged) answer to "predict the order".
@@ -379,7 +386,7 @@ export function MissionScreen({
       setLogs(out.logs);
       setEvents(out.events);
       if (out.error) setRunError(out.error);
-      const r = await driver.deploy({ results: out.results, checks: hidden?.results ?? [], proof });
+      const r = await driver.deploy({ results: out.results, checks: hidden?.results ?? [], proof, eventCapHit: !!out.loopNeverFinished });
       track("phase_completed", { mission: state.mission.id, phase: "deploy", tests_passed: r.testsPassed });
       toast(r.testsPassed ? "Deployed. Acceptance tests pass." : "Deployed with failing tests. The city noticed.", r.testsPassed ? "success" : "warning");
       if (proof) toast(r.proofValid ? "Proof holds: your test fails on Echo's patch and passes on yours." : "Your proof test didn't separate the two versions. It needs to fail on Echo's patch and pass on yours.", r.proofValid ? "success" : "warning");

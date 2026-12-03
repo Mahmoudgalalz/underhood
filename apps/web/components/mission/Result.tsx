@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { diffLines, type Part, type PublicQuestion } from "@underhood/game";
 import type { FinishResult, Replay } from "@/lib/client/driver";
+import { useMe } from "@/lib/client/me";
+import { BadgeEarned } from "../game/BadgeEarned";
 import { buttonClass } from "../ui/Button";
 import { cx } from "../ui/cx";
 
@@ -53,6 +55,7 @@ export function Result({
   questions?: PublicQuestion[];
 }) {
   const b = result.breakdown;
+  const { me } = useMe();
   // Rows follow the mission type's weights; older results only carry the four flat fields.
   const max = b.max ?? (manual ? { deploy: 15, ownership: 30 } : LEGACY);
   const rows = ORDER.filter((k) => max[k] !== undefined).map((k) => ({
@@ -208,6 +211,7 @@ export function Result({
         </Link>
       </div>
       {after}
+      <BadgeEarned badges={result.badges} handle={me?.user?.handle} />
     </div>
   );
 }

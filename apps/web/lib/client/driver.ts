@@ -69,12 +69,16 @@ export interface FinishResult {
   rank?: string;
   licenseEarned?: string | null;
   incident?: string | null;
+  /** Badges newly earned by this completion. */
+  badges?: string[];
 }
 export interface DeployInput {
   results: TestResult[];
   /** Hidden checks on what shipped. */
   checks: TestResult[];
   proof?: { failsOnPatch: boolean; passesOnShipped: boolean };
+  /** The run hit the sandbox's event cap ("the loop never finished"). */
+  eventCapHit?: boolean;
 }
 
 /** How the Mission screen talks to "the server". Remote for players, Local for the guest intro. */

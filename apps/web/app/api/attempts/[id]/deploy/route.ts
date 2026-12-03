@@ -16,6 +16,8 @@ const Body = z.object({
   checks: z.array(result).max(20).default([]),
   /** "Prove it with a test": the player's own test, run on Echo's patch and on what shipped. */
   proof: z.object({ failsOnPatch: z.boolean(), passesOnShipped: z.boolean() }).optional(),
+  /** The run hit the sandbox's event cap; feeds the Infinite Loop badge. */
+  eventCapHit: z.boolean().optional(),
 });
 const names = (files: Record<string, string>) => [...Object.values(files).join("\n").matchAll(/\b(?:it|test)\(\s*["'`](.+?)["'`]/g)].map((x) => x[1]!);
 
@@ -41,7 +43,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const shipped = new Set(flawsFromChecks(m, failed, flaws));
   const variant = m.patchVariants.find((v) => v.id === a.patchVariantId);
   if (a.verdict === "approve" && variant) for (const f of variant.flaws) shipped.add(f);
-  const shippedRow = { flaws: [...shipped], checksPassed: checkNames.length - failed.length, checksTotal: checkNames.length };
+  const shippedRow = { flaws: [...shipped], checksPassed: checkNames.length - failed.length, checksTotal: checkNames.length, ...(body.data.eventCapHit ? { eventCapHit: true } : {}) };
 
   const { review } = scoredReview(a);
   const p = body.data.proof;

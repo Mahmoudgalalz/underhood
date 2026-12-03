@@ -140,7 +140,7 @@ export const attempts = sqliteTable(
      * What Deploy shipped, from the hidden detectors: the flaws still in the code and how many
      * checks passed. Drives incidents and the Outage "finish" score; never shown before they fire.
      */
-    shipped: text("shipped", { mode: "json" }).$type<{ flaws: string[]; checksPassed: number; checksTotal: number }>(),
+    shipped: text("shipped", { mode: "json" }).$type<{ flaws: string[]; checksPassed: number; checksTotal: number; eventCapHit?: boolean }>(),
     createdAt: ts("created_at").notNull().default(now),
     completedAt: ts("completed_at"),
   },

@@ -135,7 +135,7 @@ export async function fireDue(userId: string, completed: number, now: Date) {
     const settleParts = (a.breakdown as { settle?: Partial<Record<Part, number>> } | null)?.settle ?? {};
     const s = settle(b, settleParts);
     xpLost += s.lost;
-    writes.push(db().update(A).set({ breakdown: { ...s.breakdown, xpGain: (a.breakdown as { xpGain?: number }).xpGain, settledLost: s.lost }, status: s.breakdown.status, totalScore: s.breakdown.total }).where(eq(A.id, a.id)));
+    writes.push(db().update(A).set({ breakdown: { ...(a.breakdown as object), ...s.breakdown, settle: undefined, settledLost: s.lost }, status: s.breakdown.status, totalScore: s.breakdown.total }).where(eq(A.id, a.id)));
   }
   writes.push(db().update(C).set({ status: "fired", firedAt: now }).where(inArray(C.id, due.map((d) => d.id))));
   return { writes, xpLost, fired: due.map((d) => d.id) };

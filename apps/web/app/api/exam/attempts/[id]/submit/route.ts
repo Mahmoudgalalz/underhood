@@ -3,7 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { schema } from "@underhood/db";
 import { scoreExam } from "@underhood/game";
 import { checkBadges } from "@/lib/badges";
-import { certificateId } from "@/lib/certificates";
+import { certificateId, purgeCertificate } from "@/lib/certificates";
 import { db } from "@/lib/env";
 import { examContent, isOpen, nextAttemptOf, ownExam, paperFor, type ExamRecord } from "@/lib/exam";
 import { error, json } from "@/lib/http";
@@ -69,8 +69,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
     }
     if (!certId) return error(500, "certificate_failed", "Your pass is recorded, but the certificate failed to issue. Report a problem and we'll fix it.");
-    await purgeProfile(user.handle);
+    await Promise.all([purgeProfile(user.handle), purgeCertificate(certId)]);
   }
-  await checkBadges(user.id);
-  return json({ result, certificateId: certId, nextAttemptAt: new Date(nextAttemptOf(row)).toISOString() });
+  const badges = await checkBadges(user.id);
+  return json({ badges, result, certificateId: certId, nextAttemptAt: new Date(nextAttemptOf(row)).toISOString() });
 }

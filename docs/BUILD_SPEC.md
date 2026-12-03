@@ -154,7 +154,7 @@ The game layer sits on top of the base components. It should feel like an engine
 
 ## Screens & information architecture
 
-The MVP has 9 screens; the Mission screen is where 80% of play happens, so build and polish it first. Desktop-first (min width 1280 px); on screens under 1024 px show a "best on desktop" page with the public profile and the trailer only.
+The MVP has 9 screens; the Mission screen is where 80% of play happens, so build and polish it first. Desktop-first (min width 1280 px); on screens under 1024 px show a "best on desktop" page for missions and the intro; the Daily Diff is the phone surface.
 
 | Route | Screen | Purpose | Key states |
 | --- | --- | --- | --- |
@@ -330,17 +330,27 @@ Each assisted mission starts with 100 energy. Generate a patch costs 30, "Ask wh
 - When it fires, the relevant building turns red in the city and the player is routed to `/incident/:id` before their next mission.
 - The player picks which past patch caused it from their last 5 shipped patches, approved or rejected (rejected ones are decoys), topped up with hand-written shifts so there are always at least 4 suspects once the history allows. Then they name the flaw category. Correct trace returns 50% of the review points they lost and grants the "Postmortem" mark on the mission. Wrong trace shows the answer and explains it.
 
-### Ranks
+### Levels and ranks
 
-| Rank | XP needed |
-| --- | --- |
-| Intern | 0 |
-| Builder | 500 |
-| Reviewer | 1,500 |
-| Architect | 3,500 |
-| Steward | 7,000 |
+60 levels (`packages/game/src/levels.ts`). The XP step to the next level is 55 + 8n + 0.55n², rounded to 5: level 10 is at 1,020 XP, 25 at 6,420, 40 at 19,695. The Loop (about 1,000–1,400 XP) lands a player around level 10–12, so early sessions keep producing level-ups.
 
-The MVP's 9 missions max out at about 1,000 XP, so a strong player reaches Builder. That's intended: later districts unlock higher ranks.
+Ranks are titles over level ranges, and the higher ones are gated, so XP alone can't buy them:
+
+| Rank | Levels | Gate |
+| --- | --- | --- |
+| Intern | 1–9 | — |
+| Builder | 10–24 | — |
+| Reviewer | 25–39 | 1 district certificate and 80% review accuracy over the last 50 verdicts (counts after 20) |
+| Architect | 40–54 | 3 certificates |
+| Steward | 55–60 | All 6 certificates and no missed incident trace in the last 20 missions |
+
+Past a gate, the displayed level stops at the top of the allowed rank and the top bar shows what the next rank needs. `checkBadges` keeps `user.rank` in step with the gated rank.
+
+### Badges and certificates
+
+- **Badges** are content (`content/badges.yaml`, 21 in the MVP) in five tiers drawn as hexagon frames: Field (steel), Commendation (amber), Distinction (cyan glow), Legend (violet ring) and Hidden ("???" until earned). Rules are pure (`apps/web/lib/badge-rules.ts`); `checkBadges(userId)` runs after every server-scored event (mission, trace, postmortem, Daily Diff, Gauntlet, drills, exam), never throws, and returns the ids newly earned. The result screen shows them. Rarity ("x% of players") appears once there are 20 players.
+- **Certificates:** passing a district exam issues `UH-LOOP-2026-7F3K` (Crockford base32 tail). `/verify/:id` is public, cached 5 minutes and purged on issue or revoke; it tolerates lowercase and O/I/L typos.
+- **Sharing:** badge, license and certificate pages (`/u/:handle/badge/:id`, `/u/:handle/license/:slug`) with prebuilt OG images, X and LinkedIn share links (`?ref=badge`, counted as `first_ref` on later events), "Add to LinkedIn profile" for certificates, and a downloadable card PNG. Pages 404 unless the holder has earned the item.
 
 ### Flaw library
 
@@ -376,6 +386,18 @@ A flaw is a reusable, testable defect pattern. Every flaw has: an id, a category
 - SQLite types: `jsonb` columns become `text` with Drizzle's `mode: 'json'`, `int[]` becomes JSON text, timestamps are `integer` (Unix ms), ids are text (UUIDv7 for rows, slugs for content).
 - Indexes: `users(handle)` unique, `attempts(user_id, mission_id)`, `user_licenses(user_id)`, `consequences(user_id, status)`.
 - Multi-row writes (completing an attempt, firing consequences, awarding a license) go through `db.batch()` so they apply together.
+
+## Retention, privacy and launch
+
+- **Email (opt-in, Settings):** an incident email when one fires, and a weekly on-call digest. Both run on Workers Cron Triggers (`custom-worker.ts`): hourly incidents (2 per run, skipping incidents older than 7 days) and a daily digest pass (15 per run, at most one per player per ISO week) to stay under Resend's free cap.
+- **On-call (`/oncall`):** a weekly trace built from the player's own past patches; no XP, a running accuracy in settings.
+- **Written postmortem:** after a trace, the player can write one (3 rubric items, graded by Claude, keyword fallback); it shows on the public profile.
+- **District waitlist:** the next closed district (The Harbor) takes sign-ups; the teams waitlist asks team size and role.
+- **Learning check:** the same 5 questions before mission 1 and after mission 8, graded in the browser; the change in score is the learning metric (`docs/ANALYTICS.md`).
+- **Privacy:** cookieless analytics by default (session id only, no person profile, no query strings); a consent banner unlocks a persistent id. Privacy and Terms pages (drafts pending legal review), data export (`GET /api/me/export`), account delete covering every table.
+- **Report a problem:** a button on every screen but the landing page; it attaches the page (no query string) and the current attempt.
+- **Accessibility:** reduced motion, sound, Echo text speed, timers off (Daily, Gauntlet, exam countdowns), screen-reader mode for the editor, and text labels on every error in the simulation log.
+- **Launch:** `docs/LAUNCH.md` lists the human-only steps (legal review, support email, domain, paid Resend, PostHog IP discard and billing cap, Anthropic spend limit, DPAs, cron check on staging, closed beta).
 
 ## Technical architecture
 
@@ -535,12 +557,12 @@ Build in 7 milestones. Each ends with something playable or testable, and the ne
 - Every flaw has a detector test, and every patch variant's flaws are caught by its tests (CI check).
 - No mission requires a backend call to run code; code only runs in the browser sandbox.
 - Keyboard accessible: every action in the Mission screen is reachable without a mouse; 3D view has a text description of what's happening.
-- Analytics events: `mission_started`, `phase_completed`, `patch_verdict`, `incident_fired`, `incident_traced`, `license_earned`, `signup_completed`.
+- Analytics events: `mission_started`, `phase_completed`, `patch_verdict`, `incident_fired`, `incident_traced`, `license_earned`, `signup_completed`, plus the funnel and mode events listed in `docs/ANALYTICS.md` (`phase_timed`, `mission_abandoned`, `energy_spent`, `hint_used`, `review_correct`, Daily, Gauntlet, drills, exam, badges, consent).
 
 ### Non-goals for the MVP
 
 - Live LLM code generation by Echo.
 - Districts other than The Loop (show them locked in fog).
-- Multiplayer, Red Team mode, raids, leagues.
+- Multiplayer, Red Team mode, raids, leagues, the team dashboard (gated on Teams waitlist demand).
 - Payments, teams/B2B accounts, admin or content-authoring UI.
-- Mobile gameplay, languages other than JS/TS, sound design beyond a few UI sounds.
+- Mobile mission gameplay (the Daily Diff is the exception), languages other than JS/TS, sound design beyond a few UI sounds.
