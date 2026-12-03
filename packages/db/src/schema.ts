@@ -17,6 +17,14 @@ export type UserSettings = {
   incidentEmail?: boolean;
   /** Opt-in: the weekly on-call digest. */
   onCallEmail?: boolean;
+  /** Monaco's screen-reader mode (accessibilitySupport "on"). */
+  screenReader?: boolean;
+  /** The 5-question learning check, before mission 1 and after mission 8. Score is 0-5. */
+  learningCheck?: { pre?: { score: number; at: number }; post?: { score: number; at: number } };
+  /** Weekly on-call traces (apps/web/lib/oncall.ts): running totals and the last week answered (YYYYWW). */
+  onCall?: { correct: number; total: number; week: number };
+  /** The week (YYYYWW) the last on-call digest email went out, so each player gets at most one a week. */
+  onCallSent?: number;
 };
 
 const now = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
