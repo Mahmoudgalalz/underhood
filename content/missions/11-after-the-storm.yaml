@@ -1,0 +1,136 @@
+id: m11-after-the-storm
+district: loop
+sortOrder: 11
+skills: [promise-combinators]
+type: manual
+title: After the Storm
+objective: >-
+  The nightly batch finishes even when some jobs fail, and the morning shift can see exactly what failed.
+spec:
+  context: >-
+    The nightly batch reprices every route in the city. Last night one route's request failed,
+    the whole batch stopped, and nobody noticed until riders were charged yesterday's fares.
+    There were no logs. Echo is locked: you fix it, then you write it up.
+  stages: [operations, implementation, testing]
+  requirements:
+    - id: R1
+      given: every request works
+      when: the batch runs
+      then: 'it resolves with { ok: <count>, failed: [] }'
+    - id: R2
+      given: some requests fail
+      when: the batch runs
+      then: every other request still runs and counts, and the failed keys are listed in key order
+    - id: R3
+      stage: operations
+      given: a request fails
+      when: the batch runs
+      then: 'one line is logged for it: "failed <key>: <error message>"'
+    - id: R4
+      stage: operations
+      when: the batch finishes
+      then: 'its last log line is "batch done: <ok> ok, <failed> failed", even when nothing failed'
+  constraints:
+    - 'Requests are made with api.request(key) and run at the same time.'
+    - 'processBatch(keys, log) keeps its signature and never rejects because of one key.'
+  nonGoals:
+    - Retrying failed keys.
+    - Alerting (the summary line is what alerting will read).
+hints:
+  - "Which combinator waits for every promise whatever happens, and tells you which ones failed?"
+  - "Log the summary after the loop, not inside it, so it's always the last line."
+echoWhy: []
+starterFiles:
+  batch.ts: |
+    import { api } from "api";
+
+    // Reprice every route. Keep going when one fails, log each failure,
+    // and finish with a summary line.
+    export async function processBatch(keys: string[], log: (line: string) => void) {
+      const results = await Promise.all(keys.map((k) => api.request(k)));
+      return { ok: results.length, failed: [] as string[] };
+    }
+solutionFiles:
+  batch.ts: |
+    import { api } from "api";
+
+    export async function processBatch(keys: string[], log: (line: string) => void) {
+      const results = await Promise.allSettled(keys.map((k) => api.request(k)));
+      const failed: string[] = [];
+      results.forEach((r, i) => {
+        if (r.status === "rejected") {
+          failed.push(keys[i]!);
+          log(`failed ${keys[i]}: ${(r.reason as Error).message}`);
+        }
+      });
+      const ok = keys.length - failed.length;
+      log(`batch done: ${ok} ok, ${failed.length} failed`);
+      return { ok, failed };
+    }
+tests:
+  batch.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { processBatch } from "./batch";
+
+    describe("processBatch", () => {
+      it("counts every request that worked", async () => {
+        api.reset();
+        const lines: string[] = [];
+        await expect(processBatch(["a", "b", "c"], (l) => lines.push(l))).resolves.toEqual({ ok: 3, failed: [] });
+      });
+
+      it("keeps going after a failure", async () => {
+        api.reset();
+        api.failOn("b", "d");
+        const out = await processBatch(["a", "b", "c", "d"], () => {});
+        expect(out).toEqual({ ok: 2, failed: ["b", "d"] });
+      });
+
+      it("logs each failure with its key and reason", async () => {
+        api.reset();
+        api.failOn("b");
+        const lines: string[] = [];
+        await processBatch(["a", "b", "c"], (l) => lines.push(l));
+        expect(lines).toContain("failed b: request failed: b");
+      });
+
+      it("ends with one summary line", async () => {
+        api.reset();
+        api.failOn("c");
+        const lines: string[] = [];
+        await processBatch(["a", "b", "c"], (l) => lines.push(l));
+        expect(lines[lines.length - 1]).toBe("batch done: 2 ok, 1 failed");
+        expect(lines.filter((l) => l.startsWith("batch done")).length).toBe(1);
+      });
+    });
+briefRubric: []
+ownershipQuestions:
+  - id: q-postmortem
+    kind: write
+    artifact: postmortem
+    prompt: >-
+      Write the blameless postmortem for last night: riders were charged yesterday's fares
+      because the repricing batch stopped on one failed route and nobody saw it.
+    scaffold: [Summary, Impact, Timeline, Root cause, Why we didn't notice, Action items]
+    rubric:
+      - { id: impact,     label: "States the impact: who was affected and how",                     stage: operations,     keywords: ["rider", "charged", "fare", "impact", "affected", "customers"] }
+      - { id: root,       label: "Root cause: one rejection failed the whole batch (Promise.all)",  stage: implementation, keywords: ["promise.all", "one failure", "whole batch", "single", "rejected", "all-or-nothing"] }
+      - { id: detection,  label: "Explains the detection gap: no logs, so nobody noticed",           stage: operations,     keywords: ["no log", "didn't notice", "not notice", "silent", "unnoticed", "visibility", "monitor", "detect"] }
+      - { id: actions,    label: "Action items that prevent a repeat (isolate failures, log, alert)", stage: operations,    keywords: ["allsettled", "log", "alert", "summary", "action", "follow-up", "page"] }
+      - { id: blameless,  label: "Blameless: about the system, not a person",                         stage: operations,    keywords: ["system", "process", "we", "blameless"] }
+  - id: q-summary
+    kind: explain
+    prompt: "Why log the summary line even when nothing failed?"
+    rubric:
+      - { id: heartbeat, label: "It proves the batch ran and finished",           stage: operations, keywords: ["ran", "finished", "completed", "heartbeat", "proof", "alive"] }
+      - { id: absence,   label: "Alerting can fire when the line is missing",     stage: operations, keywords: ["missing", "absent", "didn't run", "no line", "alert", "page"] }
+  - id: q-order
+    kind: multiple-choice
+    prompt: "Keys a, b, c run at once; b fails first, then a and c succeed. What does `failed` contain?"
+    choices:
+      - "[]"
+      - '["b"]'
+      - '["a", "c"]'
+      - "It depends on which request finished first"
+    answer: 1

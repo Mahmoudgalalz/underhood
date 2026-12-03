@@ -45,8 +45,9 @@ cat <<'MSG'
 ✓ D1 ready.
 
 Dashboard steps (no CLI for these, ~2 minutes, all free):
-  1. AI Gateway: dash.cloudflare.com → AI → AI Gateway → Create gateway, name it "underhood".
-     (Caches identical gradings and gives you logs + a rate limit. Grading falls back to keywords without it.)
+  1. Claude: put an Anthropic API key in ANTHROPIC_API_KEY in each .dev.vars.<env> (pnpm secrets:<env> uploads it).
+     Optional: dash.cloudflare.com → AI → AI Gateway → Create gateway "underhood", then set CF_ACCOUNT_ID in
+     wrangler.jsonc vars so Claude calls get logs and caching. Without a key, grading falls back to keywords.
   2. Turnstile: dash.cloudflare.com → Turnstile → Add widget "underhood",
      hostnames: underhood.kroking.dev, underhood-dev.kroking.dev, localhost. Mode: Invisible.
      Put the site key in apps/web/wrangler.jsonc (env.production.vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY,

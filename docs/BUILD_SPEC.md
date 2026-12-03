@@ -255,7 +255,13 @@ Mock source: `design/mockups/signup.html`.
 
 ## Game systems
 
-In the MVP Echo does not generate code live: every patch Echo can propose is pre-authored, and the player's brief picks which one they get. This keeps grading deterministic, costs near zero and makes every flaw testable. An LLM is used only to grade free-text answers and to vary Echo's phrasing.
+Echo does not generate code live: every patch Echo can propose is pre-authored, and the player's brief picks which one they get. This keeps grading deterministic and makes every flaw testable. Claude (Haiku 5.5, the lowest-cost current model) does the rest of the AI work: it grades every brief and written answer against its rubric by meaning rather than keywords, and it writes Echo's live answers to "Ask why" about the exact patch the player has.
+
+### Missions are declarative, and span the life-cycle
+
+Every mission states its problem as a spec, never as instructions: a `context` paragraph of facts, the life-cycle `stages` it exercises (requirements, design, implementation, testing, review, release, operations), `requirements` written as Given / When / Then with a stage each, `constraints` and `nonGoals`. The player sees the spec on the Brief tab; the grader and Echo get it as context.
+
+Beyond code, ownership checks can ask the player to write a life-cycle artifact (`kind: write`): requirements, a design note, a test plan, a review comment, a rollout plan, a runbook, a postmortem or a commit message. Each has a rubric and an optional outline; Claude grades it on what it says, in any format, and the result screen shows a note per rubric item.
 
 ### Mission types
 
@@ -343,7 +349,7 @@ A flaw is a reusable, testable defect pattern. Every flaw has: an id, a category
 
 ## Technical architecture
 
-Underhood runs on Cloudflare's free Workers plan: one Next.js app deployed to Workers with the OpenNext adapter, D1 for data, Workers AI for grading, and static assets for everything heavy. Player code never runs on a server. It runs in a Web Worker inside the player's own browser tab, and the server only scores attempts and stores progress.
+Underhood runs on Cloudflare's free Workers plan: one Next.js app deployed to Workers with the OpenNext adapter, D1 for data, Claude (through the Anthropic API) for grading and Echo, and static assets for everything heavy. Player code never runs on a server. It runs in a Web Worker inside the player's own browser tab, and the server only scores attempts and stores progress.
 
 ![Where Underhood runs: browser, Cloudflare, two outside services](assets/architecture.png)
 
@@ -360,7 +366,7 @@ The browser does all the heavy work (editor, sandbox, 3D), and static files are 
 | Auth | Better Auth with its Drizzle adapter on D1: magic link + GitHub OAuth | No passwords (see the Sign-up section). |
 | Email | Resend (free tier) | Magic links only. |
 | Bot protection | Cloudflare Turnstile | On the email sign-in and waitlist forms. |
-| LLM grading | Workers AI (a small instruct model with JSON output) through AI Gateway | Behind one interface, `grade(rubric, answer)`, so a paid model can replace it later with no other change. |
+| AI | Claude Haiku 5.5 (`claude-haiku-5-5`, $0.10 / $0.50 per million tokens) with the Anthropic SDK, optionally through AI Gateway | Grading uses structured output behind one interface, `grade(rubric, answer, task)`. Echo's replies use the same model. The model is set in `apps/web/lib/claude.ts` only. |
 | Sandbox | `packages/sandbox`: a module Web Worker, `sucrase` for TS, and a small test runner with a Vitest-compatible API | Replaces WebContainers: no commercial license cost, no cross-origin isolation headers, and it boots in milliseconds. The Loop needs no Node APIs. |
 | 3D | React Three Fiber, drei, postprocessing (bloom only) | Client-only (`next/dynamic` with `ssr: false`). glTF with Draco or meshopt, served as static assets. |
 | Editor | Monaco, self-hosted from static assets | Client-only; custom theme from the tokens. |
@@ -384,7 +390,7 @@ Design to these limits from day one. Cloudflare's docs were checked on 2026-12-0
 | D1 | 5M rows read and 100k rows written per day, 5 GB storage. Enforced since 2026-09-01: queries fail until midnight UTC once a limit is hit | Content isn't in D1. Every lookup column is indexed. A mission writes at most about 6 rows. Anonymous visitors write nothing. |
 | KV | 1,000 writes per day | Not used in the MVP (too few writes for sessions or progress). |
 | Static assets | 20,000 files, 25 MiB per file | Well within for one district. |
-| Workers AI | A free daily allocation | Cap grading at 60 calls per user per day; past that, or on any error, use keyword matching. |
+| Claude API (paid, not Cloudflare) | About $0.0003 per grading call | Cap Claude at 80 calls per user per day (grading and Echo together); past that, without a key, or on any error, grading uses keyword matching and Echo its canned lines. |
 | Resend | Free-tier daily cap | Turnstile and per-email and per-IP limits on magic links. |
 
 ### Rendering per route
@@ -433,7 +439,7 @@ All JSON, validated with Zod, authenticated with the session cookie, and rate-li
 
 - The server always knows which patch variant it served and which flaws that variant holds, so review verdicts and flaw categories are scored server-side.
 - Test results come from the browser and are trusted in the MVP. Known gap: a determined player can fake them. Acceptable until there are leaderboards.
-- Briefs and free-text ownership answers are graded inside the request: the handler calls Workers AI with the rubric and expects strict JSON, `{ covered: [rubricIds], feedback }`, with a 3 s timeout. On timeout, error or a used-up daily cap, it falls back to keyword matching, so a mission never blocks. AI Gateway caches identical gradings.
+- Briefs, free-text answers and written artifacts are graded inside the request: the handler sends Claude the task, the mission spec, the rubric and the answer, and gets back structured output `{ items: [{ id, covered, note }], feedback }`, with an 8 s timeout. Free-text questions are graded in parallel. Claude's verdict is authoritative (keyword stuffing doesn't fool it); the answer is treated as untrusted text. On timeout, refusal, error, no API key or a used-up daily cap, grading falls back to keyword matching, so a mission never blocks. With `CF_ACCOUNT_ID` set, calls go through AI Gateway, which caches identical gradings.
 - Consequences need no timers: when an attempt completes, the handler increments the user's completion count and fires any scheduled consequence whose threshold is reached, in the same D1 batch. The client checks `GET /api/me` for fired incidents on navigation.
 
 ### Deployment
@@ -447,7 +453,7 @@ All JSON, validated with Zod, authenticated with the session cookie, and rate-li
 
 ## MVP content: The Loop
 
-The Loop ships with 9 missions (0–8) in JavaScript/TypeScript, granting 3 delegation licenses. The district's 3D centerpiece is a factory: a call stack tower, a microtask conveyor and a macrotask conveyor feeding one worker arm (the single thread). Every mission's simulation runs on that same factory.
+The Loop ships with 12 missions (0–11) in JavaScript/TypeScript, granting 3 delegation licenses. Missions 9–11 move past the code itself into the rest of the life-cycle: requirements and design, release, and operations. The district's 3D centerpiece is a factory: a call stack tower, a microtask conveyor and a macrotask conveyor feeding one worker arm (the single thread). Every mission's simulation runs on that same factory.
 
 | # | Title | Type | Skill taught | 3D moment | Flaws or license |
 | --- | --- | --- | --- | --- | --- |
@@ -459,14 +465,18 @@ The Loop ships with 9 missions (0–8) in JavaScript/TypeScript, granting 3 dele
 | 5 | Rush Hour | Manual | Bounded concurrency (50 jobs, max 3 at once) | Without a limit, 50 trucks jam the gate; with it, three lanes flow | License: `bounded-concurrency` |
 | 6 | Double Charge | Assisted | Race condition in read-modify-write | Two requests read the same balance tile and both write; the counter shows the wrong total | Flaw: read-modify-write race |
 | 7 | Retry Storm | Outage | Retry with exponential backoff, jitter and a cap | Echo goes offline halfway; without backoff, retries flood the gate in sync | Flaws: retry without cap, no jitter |
-| 8 | Blocking the Loop | Assisted (finale) | CPU-heavy sync work freezes the event loop; chunking | The worker arm freezes and every conveyor backs up until the work is split | Flaw: sync loop on main thread |
+| 8 | Blocking the Loop | Assisted | CPU-heavy sync work freezes the event loop; chunking | The worker arm freezes and every conveyor backs up until the work is split | Flaw: sync loop on main thread |
+| 9 | Spec First | Assisted | Requirements and design before code: sharing in-flight requests | Dozens of identical requests pile up at the config gate until they share one truck | Flaws: cache that never lets go, failure that sticks. Writes requirements and a design note |
+| 10 | Dark Launch | Assisted | Release: feature flag, timeout and fallback | The new quote line lights up beside the old one; a hung request is routed back to the old line | Flaws: flag that doesn't switch off, no timeout. Writes a rollout plan |
+| 11 | After the Storm | Manual (finale) | Operations: isolate failures, log them, summarise the run | One failed route no longer stops the night batch; each failure prints on the board | Writes a blameless postmortem |
 
 **Authoring notes for each mission:**
 
 - Starter files: at most 3 small files, under 80 lines total, using no framework (plain TS plus a tiny fake `api` module the sandbox provides).
 - Tests: 3–6 Vitest-style tests, including at least one detector test per flaw used.
 - Patch variants: at least 1 per tier (low, mid, high) for Assisted and Hunt missions.
-- Ownership questions: 2–3, at least one "predict the output order" for missions 1, 2 and 8.
+- Ownership questions: 2–4, at least one "predict the output order" for missions 1, 2 and 8. Use a `write` question where the mission's life-cycle stage calls for an artifact (missions 4, 6, 7, 9, 10, 11 have one).
+- Problem statement: a declarative `spec` (context, stages, Given / When / Then requirements, constraints, non-goals). Say what must be true, not how to code it.
 - Delayed consequence demo: mission 2's flaw should be set to fire after mission 4, so every playtester sees one incident.
 
 ## Build plan

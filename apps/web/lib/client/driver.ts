@@ -11,6 +11,7 @@ import {
   type Brief,
   type PublicMissionData,
   type PublicQuestion,
+  type QuestionResult,
   type ReviewInput,
 } from "@underhood/game";
 import { api } from "./api";
@@ -29,7 +30,9 @@ export interface BriefResult {
   manual?: boolean;
   briefScore?: number;
   covered?: { id: string; label: string }[];
-  missed?: { id: string; label: string }[];
+  missed?: { id: string; label: string; note?: string }[];
+  /** The grader's read of the brief (Claude only). */
+  feedback?: string | null;
   patch?: { files: Files; echoMessage: string };
   energyUsed?: number;
 }
@@ -40,7 +43,7 @@ export interface Reveal {
 }
 export interface FinishResult {
   breakdown: Breakdown & { xpGain?: number };
-  ownership: { id: string; credit: number; correct: unknown }[];
+  ownership: QuestionResult[];
   reveal: Reveal | null;
   xp?: number;
   rank?: string;
@@ -53,7 +56,7 @@ export interface MissionDriver {
   readonly guest: boolean;
   start(): Promise<StartState>;
   brief(b: Brief): Promise<BriefResult>;
-  echo(action: "why" | "hint", line?: number): Promise<{ message: string; energyUsed: number }>;
+  echo(action: "why" | "hint", line?: number, file?: string): Promise<{ message: string; energyUsed: number }>;
   review(r: ReviewInput): Promise<void>;
   tests(): Promise<Files>;
   deploy(results: TestResult[]): Promise<{ testsPassed: boolean }>;
@@ -74,8 +77,8 @@ export class RemoteDriver implements MissionDriver {
   brief(b: Brief) {
     return api<BriefResult>(`/api/attempts/${this.id}/brief`, { json: b });
   }
-  echo(action: "why" | "hint", line?: number) {
-    return api<{ message: string; energyUsed: number }>(`/api/attempts/${this.id}/echo`, { json: { action, line } });
+  echo(action: "why" | "hint", line?: number, file?: string) {
+    return api<{ message: string; energyUsed: number }>(`/api/attempts/${this.id}/echo`, { json: { action, line, file } });
   }
   async review(r: ReviewInput) {
     await api(`/api/attempts/${this.id}/review`, { json: r });

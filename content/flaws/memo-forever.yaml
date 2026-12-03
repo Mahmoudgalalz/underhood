@@ -1,0 +1,12 @@
+id: memo-forever
+category: other
+title: a cache that never lets go
+explanation: >-
+  The entry is stored when the request starts and never removed, so every later call gets the
+  first answer forever, including a failure. Sharing an in-flight request is not the same as
+  caching its result.
+incident: "The fare board has shown the same prices since Tuesday."
+mutation: { kind: remove, text: ".finally(() => inFlight.delete(key))" }
+defaultDelayMissions: 1
+detectorTests:
+  - fetches again after the first request settles

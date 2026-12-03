@@ -1,5 +1,7 @@
 # Copy to .dev.vars for local dev, and to .dev.vars.staging / .dev.vars.production for
 # `pnpm secrets:staging` / `pnpm secrets:production`. Never commit the filled-in files.
+# Claude (grading and Echo). Leave empty to use the offline keyword grader.
+ANTHROPIC_API_KEY=
 BETTER_AUTH_SECRET=
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=

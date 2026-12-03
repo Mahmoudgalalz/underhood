@@ -5,13 +5,30 @@ skills: [event-loop-order]
 type: assisted
 title: Blocking the Loop
 objective: >-
-  Scoring a big batch freezes the whole page: no clicks, no progress bar, nothing. Keep
-  scoreAll's results the same, but do the work in chunks and let timers and events run
-  between them.
-acceptance:
-  - 'Scores come back the same, in the same order.'
-  - 'Timers get to run while a big batch is being scored.'
-  - 'An empty list resolves to [].'
+  The page stays responsive while a big batch is scored, and the scores don't change.
+spec:
+  context: >-
+    Scoring a large batch is CPU-heavy. While it runs, the page freezes: clicks, timers and the
+    progress bar all wait until it's done.
+  stages: [requirements, implementation, review, testing]
+  requirements:
+    - id: R1
+      when: scoreAll resolves
+      then: it returns the same scores, in the same order, as scoring each item directly
+    - id: R2
+      given: a timer is due while a big batch is being scored
+      when: scoring is under way
+      then: the timer gets to run before scoring finishes
+    - id: R3
+      given: an empty list
+      when: scoreAll is called
+      then: it resolves to []
+  constraints:
+    - 'score(item) stays as it is: the work itself is not the problem.'
+    - 'No Web Workers or other threads.'
+  nonGoals:
+    - Making scoring faster.
+    - Reporting progress.
 hints:
   - "async on a function doesn't make its loop asynchronous. Where does the loop give the event loop a turn?"
   - "Microtasks run before timers. To let a timer in, wait on a macrotask: new Promise((r) => setTimeout(r, 0))."

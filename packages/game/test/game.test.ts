@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getMission, flaws } from "@underhood/content/server";
-import { breakdown, diffLines, finish, gradeBrief, rankFor, runBrief, scoreReview, tierFor } from "../src/index";
+import { breakdown, diffLines, finish, gradeBrief, gradeOwnership, publicQuestions, rankFor, runBrief, scoreReview, specText, tierFor, type Grader, type GradeTask } from "../src/index";
 
 test("brief tiers", () => {
   assert.equal(tierFor(0), "low");
@@ -90,4 +90,56 @@ test("diff", () => {
   const d = diffLines("a\nb\nc\n", "a\nx\nc\n");
   assert.deepEqual(d.map((l) => l.kind), ["same", "del", "add", "same"]);
   assert.equal(d[2]!.newNo, 2);
+});
+
+test("the grader gets the task and the spec as context", async () => {
+  const m = getMission("m9-spec-first")!;
+  const seen: GradeTask[] = [];
+  const grader: Grader = async (rubric, _answer, task) => {
+    seen.push(task!);
+    return { covered: rubric.slice(0, 2).map((r) => r.id), items: rubric.map((r, i) => ({ id: r.id, covered: i < 2, note: `note ${r.id}` })), feedback: "tighten the failure case", source: "llm" };
+  };
+  const r = await runBrief(m, { goal: "share requests per key", constraints: "", edgeCases: "", doneWhen: "" }, "seed", grader);
+  assert.equal(r.briefScore, 50);
+  assert.equal(r.feedback, "tighten the failure case");
+  assert.equal(r.missed[0]!.note, `note ${m.briefRubric[2]!.id}`);
+  assert.equal(seen[0]!.kind, "brief");
+  assert.match(seen[0]!.context!, /Requirements:\n- \[R1 · requirements\] Given several callers/);
+});
+
+test("write questions are graded per rubric item, in parallel with explain questions", async () => {
+  const m = getMission("m11-after-the-storm")!;
+  const kinds: string[] = [];
+  const grader: Grader = async (rubric, _a, task) => {
+    kinds.push(task?.artifact ?? task!.kind);
+    return { covered: rubric.map((r) => r.id), source: "llm" };
+  };
+  const answers = [
+    { id: "q-postmortem", text: "Summary: the repricing batch stopped on one failure..." },
+    { id: "q-summary", text: "It proves the job ran, and alerting can fire when it's missing." },
+    { id: "q-order", choice: 1 },
+  ];
+  const own = await gradeOwnership(m.ownershipQuestions, answers, grader, specText(m.spec));
+  assert.equal(own.score, 30);
+  assert.deepEqual(kinds.sort(), ["explain", "postmortem"]);
+  const pm = own.per.find((p) => p.id === "q-postmortem")!;
+  assert.equal(pm.items!.length, 5);
+  assert.ok(pm.items!.every((i) => i.covered));
+});
+
+test("public write questions carry the outline but never the rubric", () => {
+  const m = getMission("m10-dark-launch")!;
+  const q = publicQuestions(m.ownershipQuestions).find((x) => x.id === "q-rollout")!;
+  assert.equal(q.kind, "write");
+  assert.ok("scaffold" in q && q.scaffold.length > 0);
+  assert.ok(!("rubric" in q));
+});
+
+test("an empty written answer earns nothing and isn't sent to the grader", async () => {
+  const m = getMission("m11-after-the-storm")!;
+  let calls = 0;
+  const grader: Grader = async (rubric) => (calls++, { covered: rubric.map((r) => r.id), source: "llm" });
+  const own = await gradeOwnership(m.ownershipQuestions, [{ id: "q-postmortem", text: "  " }], grader);
+  assert.equal(calls, 0);
+  assert.equal(own.per.find((p) => p.id === "q-postmortem")!.credit, 0);
 });

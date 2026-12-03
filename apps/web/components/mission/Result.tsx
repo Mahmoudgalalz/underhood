@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import type { PublicQuestion } from "@underhood/game";
 import type { FinishResult } from "@/lib/client/driver";
 import { buttonClass } from "../ui/Button";
 import { cx } from "../ui/cx";
@@ -39,7 +40,21 @@ function useCountUp(target: number, start: boolean, ms = 400) {
 }
 
 /** Score breakdown: four rows count up one after another (400 ms each), then the total and stamp. */
-export function Result({ result, manual, nextHref, retry, after }: { result: FinishResult; manual: boolean; nextHref?: string | null; retry: () => void; after?: React.ReactNode }) {
+export function Result({
+  result,
+  manual,
+  nextHref,
+  retry,
+  after,
+  questions = [],
+}: {
+  result: FinishResult;
+  manual: boolean;
+  nextHref?: string | null;
+  retry: () => void;
+  after?: React.ReactNode;
+  questions?: PublicQuestion[];
+}) {
   const b = result.breakdown;
   const rows = ROWS.filter((r) => !(manual && (r.key === "brief" || r.key === "review")));
   const [step, setStep] = useState(0);
@@ -133,6 +148,8 @@ export function Result({ result, manual, nextHref, retry, after }: { result: Fin
         </div>
       )}
 
+      <AnswerNotes result={result} questions={questions} />
+
       <div className="flex flex-wrap gap-3">
         {b.status !== "failed" && nextHref && !result.incident ? (
           <Link href={nextHref} className={buttonClass("primary", "lg")}>
@@ -160,6 +177,42 @@ function Row({ label, value, max, start }: { label: string; value: number; max: 
         <span className={start ? "text-text-primary" : "text-text-muted"}>{start ? v : 0}</span>
         <span className="text-text-subtle"> / {max}</span>
       </dd>
+    </div>
+  );
+}
+
+/** What the grader read in each written answer: per rubric item, covered or not, with a note. */
+function AnswerNotes({ result, questions }: { result: FinishResult; questions: PublicQuestion[] }) {
+  const written = result.ownership.filter((o) => o.items?.length);
+  if (!written.length) return null;
+  return (
+    <div className="rounded-lg border border-border-default bg-bg-surface p-4">
+      <p className="mb-3 font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">how your answers read</p>
+      <ul className="space-y-4">
+        {written.map((o) => {
+          const q = questions.find((x) => x.id === o.id);
+          return (
+            <li key={o.id}>
+              {q && <p className="mb-1 font-semibold">{q.prompt}</p>}
+              <ul className="space-y-1 text-small">
+                {o.items!.map((i) => (
+                  <li key={i.label} className="flex gap-2">
+                    <span aria-hidden className={i.covered ? "text-status-success" : "text-text-subtle"}>
+                      {i.covered ? "✓" : "○"}
+                    </span>
+                    <span>
+                      <span className="sr-only">{i.covered ? "Covered: " : "Missing: "}</span>
+                      <span className={i.covered ? "text-text-primary" : "text-text-secondary"}>{i.label}</span>
+                      {i.note ? <span className="text-text-subtle"> · {i.note}</span> : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {o.feedback && <p className="mt-2 text-small text-text-secondary">{o.feedback}</p>}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

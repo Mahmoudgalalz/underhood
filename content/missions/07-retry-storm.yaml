@@ -5,14 +5,33 @@ skills: [bounded-concurrency]
 type: outage
 title: Retry Storm
 objective: >-
-  The gate went down for a minute and every client hammered it with retries the moment it came
-  back. Make withRetry back off: up to `retries` retries, each wait doubling from `base` ms but
-  never above `cap`, with jitter so clients spread out. Wait with api.sleep(ms). Echo goes
-  offline partway through this one.
-acceptance:
-  - 'Returns as soon as a request works; rejects with the last error after `retries` retries.'
-  - 'The wait before retry n is up to min(cap, base × 2^n) ms.'
-  - "Each wait is randomized between half and all of that, so clients don't retry in sync."
+  After an outage, clients come back gradually instead of all at once.
+spec:
+  context: >-
+    The gate went down for a minute. When it came back, every client retried at the same moment
+    and knocked it over again. Echo goes offline partway through this shift.
+  stages: [design, implementation, testing, operations]
+  requirements:
+    - id: R1
+      given: a request works
+      when: withRetry is called
+      then: it resolves with that result straight away
+    - id: R2
+      given: every attempt fails
+      when: withRetry is called
+      then: it makes `retries` retries, then rejects with the last error
+    - id: R3
+      when: retry n is about to start
+      then: it has waited at most min(cap, base × 2^n) ms
+    - id: R4
+      when: many clients retry the same outage
+      then: each wait is random between half and all of that ceiling, so they spread out
+  constraints:
+    - 'Waiting is done with api.sleep(ms).'
+    - 'withRetry(key, retries = 4, base = 100, cap = 1000) keeps its signature.'
+  nonGoals:
+    - Telling retryable errors from permanent ones.
+    - A circuit breaker.
 hints:
   - "ceiling = Math.min(cap, base * 2 ** attempt). Then pick a wait between ceiling / 2 and ceiling."
 echoWhy:
@@ -176,3 +195,15 @@ ownershipQuestions:
     rubric:
       - { id: grows, label: "Doubling grows fast", keywords: ["grows", "exponential", "huge", "minutes", "doubles", "long"] }
       - { id: bounded, label: "A ceiling keeps the worst-case wait reasonable", keywords: ["user", "too long", "bounded", "ceiling", "reasonable", "worst case", "maximum"] }
+  - id: q-runbook
+    kind: write
+    artifact: runbook
+    prompt: >-
+      Echo is offline and the gate is flapping again. Write the runbook entry the next on-call
+      engineer follows when retries start piling up.
+    scaffold: [Symptoms, Check, Mitigate, Escalate]
+    rubric:
+      - { id: symptoms, label: "How to recognise it (synchronized retry spikes, gate errors)",    stage: operations, keywords: ["spike", "symptom", "errors", "5xx", "flapping", "synchron", "graph", "dashboard"] }
+      - { id: check,    label: "What to check first (backoff, cap and jitter are in place)",       stage: operations, keywords: ["jitter", "backoff", "cap", "config", "version", "check"] }
+      - { id: mitigate, label: "A way to shed load now (rate limit, shed traffic, pause clients)",  stage: operations, keywords: ["rate limit", "shed", "throttle", "pause", "disable", "circuit", "reduce"] }
+      - { id: escalate, label: "When and to whom to escalate",                                     stage: operations, keywords: ["escalate", "page", "owner", "team", "if it", "after"] }

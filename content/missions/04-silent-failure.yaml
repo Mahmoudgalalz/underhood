@@ -5,13 +5,32 @@ skills: [promise-combinators]
 type: hunt
 title: The Silent Failure
 objective: >-
-  The status poller gives up on the first network blip. Make fetchReport retry once: if the
-  request fails, wait 500 ms with api.sleep(500), try again, and if that fails too, reject
-  with the error so the caller knows.
-acceptance:
-  - 'A request that works returns the report.'
-  - 'After one failure it waits with api.sleep(500), then tries once more.'
-  - 'If both attempts fail, fetchReport rejects with the error.'
+  A status report survives one network blip, and a real outage reaches the caller as an error.
+spec:
+  context: >-
+    The status poller asks for a report every few seconds. The network drops the odd request,
+    and today one blip makes the poller give up. Echo has already written a fix, and it's very
+    sure about it.
+  stages: [requirements, review, testing, operations]
+  requirements:
+    - id: R1
+      given: the report service answers
+      when: fetchReport is called
+      then: it resolves with the report
+    - id: R2
+      given: the first request fails
+      when: fetchReport is called
+      then: it waits 500 ms, then makes exactly one more request
+    - id: R3
+      given: both requests fail
+      when: fetchReport is called
+      then: it rejects with the error, so the caller finds out
+  constraints:
+    - 'Waiting is done with api.sleep(ms); nothing else in the codebase pauses.'
+    - 'Only APIs that exist in JavaScript and in the api module may be used.'
+  nonGoals:
+    - More than one retry.
+    - Hiding failures from the caller.
 hints:
   - "Echo is very sure about one line. Check that it's real JavaScript before you trust it."
   - "A catch that returns null turns a failure into a success. Who finds out?"
@@ -173,3 +192,13 @@ ownershipQuestions:
       - "An uncaught exception"
       - "The first error"
     answer: 1
+  - id: q-review
+    kind: write
+    artifact: review-comment
+    prompt: >-
+      You're rejecting Echo's low-tier patch. Write the review comment you'd leave on it, the
+      way you'd write it to a teammate.
+    rubric:
+      - { id: fake-api, label: "Points out that Promise.delay doesn't exist (use api.sleep)", stage: review, keywords: ["promise.delay", "doesn't exist", "does not exist", "not a function", "api.sleep", "made up", "hallucinat"] }
+      - { id: swallow,  label: "Points out that returning null hides the failure from the caller", stage: review, keywords: ["null", "swallow", "hides", "silent", "caller", "rethrow", "reject"] }
+      - { id: ask,      label: "Says what change would get it approved",                      stage: review, keywords: ["instead", "should", "please", "change", "use", "rethrow", "throw"] }

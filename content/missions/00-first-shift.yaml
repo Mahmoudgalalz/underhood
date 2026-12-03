@@ -4,13 +4,30 @@ sortOrder: 0
 type: assisted
 title: First Shift
 objective: >-
-  The badge office prints a profile card before the profile arrives, so every card says
-  "undefined". Make renderProfile wait for the profile, and show "Unknown engineer" if the
-  request fails.
-acceptance:
-  - The card shows the engineer's name from the profile.
-  - The profile is requested once.
-  - A failed request shows "Unknown engineer" instead of crashing.
+  Every badge card shows the engineer's real name, or "Unknown engineer" when the profile can't be loaded.
+spec:
+  context: >-
+    The badge office prints one card per engineer from their profile. Profiles come from a
+    remote service that is usually quick but sometimes fails. Today every card reads "undefined".
+  stages: [requirements, implementation, review, testing]
+  requirements:
+    - id: R1
+      given: the profile service answers for an engineer
+      when: their card is rendered
+      then: the card shows the name from that profile
+    - id: R2
+      when: a card is rendered
+      then: the profile is requested exactly once
+    - id: R3
+      given: the profile service fails
+      when: the card is rendered
+      then: 'the card reads "Unknown engineer" and rendering still resolves'
+  constraints:
+    - 'renderProfile(id) keeps its signature and returns the card as an HTML string.'
+    - 'Profiles come only from api.fetchProfile.'
+  nonGoals:
+    - Retrying a failed profile request.
+    - Caching profiles between cards.
 hints:
   - "api.fetchProfile returns a promise. What does a promise's .name look like?"
   - "Wrap the awaited call in try/catch and return the fallback card from the catch."

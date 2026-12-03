@@ -1,0 +1,11 @@
+id: cached-rejection
+category: unhandled-rejection
+title: a failure that sticks
+explanation: >-
+  The entry is only cleared when the request succeeds. One failed request stays in the map,
+  and every caller after it gets the same old error without a new request ever being made.
+incident: "The config service recovered at 02:10. The city kept reporting it down until a restart."
+mutation: { kind: replace, from: ".finally(() => inFlight.delete(key))", to: ".then((v) => (inFlight.delete(key), v))" }
+defaultDelayMissions: 1
+detectorTests:
+  - does not keep a failed request

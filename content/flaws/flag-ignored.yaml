@@ -1,0 +1,11 @@
+id: flag-ignored
+category: other
+title: the flag that doesn't switch anything off
+explanation: >-
+  The new path is called even when the flag is off. Turning the flag off is the rollback plan,
+  and here it doesn't stop the traffic.
+incident: "Ops flipped the launch flag off at 03:00. The new quote service kept getting hammered."
+mutation: { kind: remove, text: "if (!useNew)" }
+defaultDelayMissions: 1
+detectorTests:
+  - uses only the old path when the flag is off

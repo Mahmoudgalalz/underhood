@@ -19,7 +19,7 @@ export default function Privacy() {
       <p>The code you write runs only in your browser. We store the files you submit with each attempt so your score and incidents can be computed.</p>
       <h2>Service providers</h2>
       <p>
-        The site runs on Cloudflare (hosting, database, bot checks and the AI model that grades written answers). Sign-in emails are sent with Resend. Product
+        The site runs on Cloudflare (hosting, database and bot checks). Your written answers, your brief and the code lines you ask Echo about are sent to Anthropic&apos;s Claude API to grade them and write Echo&apos;s replies; nothing that identifies you is sent with them. Sign-in emails are sent with Resend. Product
         analytics, when enabled, go to PostHog and contain no email or code.
       </p>
       <h2>Deleting your data</h2>

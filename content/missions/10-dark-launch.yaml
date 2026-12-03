@@ -1,0 +1,206 @@
+id: m10-dark-launch
+district: loop
+sortOrder: 10
+skills: [promise-combinators]
+type: assisted
+title: Dark Launch
+objective: >-
+  The new quote service goes live behind a flag, and no rider waits longer because of it.
+spec:
+  context: >-
+    A rewritten quote service is ready to launch. It's faster on paper, but nobody has seen it
+    under real load. It goes out behind a flag that ops can flip from a dashboard, and the old
+    service stays up as the safety net.
+  stages: [design, implementation, review, testing, release, operations]
+  requirements:
+    - id: R1
+      stage: release
+      given: the flag is off
+      when: a quote is requested
+      then: only the old service is called
+    - id: R2
+      stage: implementation
+      given: the flag is on and the new service answers within the timeout
+      when: a quote is requested
+      then: the new service's quote is returned
+    - id: R3
+      stage: operations
+      given: the flag is on and the new service fails
+      when: a quote is requested
+      then: the old service's quote is returned instead
+    - id: R4
+      stage: operations
+      given: the flag is on and the new service hasn't answered within `timeout` ms
+      when: a quote is requested
+      then: the old service's quote is returned, without waiting for the new one
+    - id: R5
+      stage: operations
+      given: both services fail
+      when: a quote is requested
+      then: getQuote rejects with the old service's error
+  constraints:
+    - 'The new service is api.request("new:" + key); the old one is api.request("old:" + key).'
+    - 'Waiting is done with api.sleep(ms).'
+    - 'getQuote(key, useNew, timeout = 300) keeps its signature.'
+  nonGoals:
+    - Choosing which riders get the flag.
+    - Comparing the two services' answers.
+hints:
+  - "A path that hangs never throws. What can you race it against?"
+  - "Turning the flag off is the rollback. Check that 'off' really means no traffic to the new path."
+echoWhy:
+  - "the try/catch covers every way the new service can go wrong. that's the fallback."
+  - "calling the new path when the flag is off warms it up. free load testing."
+  - "the race returns whichever finishes first, so riders always get the fast one."
+starterFiles:
+  quote.ts: |
+    import { api } from "api";
+
+    // Get a quote. With the flag on, try the new service and fall
+    // back to the old one if it fails or is too slow.
+    export async function getQuote(key: string, useNew: boolean, timeout = 300) {
+      return api.request(`new:${key}`);
+    }
+solutionFiles:
+  quote.ts: |
+    import { api } from "api";
+
+    const MISSED = Symbol("missed");
+
+    export async function getQuote(key: string, useNew: boolean, timeout = 300) {
+      if (!useNew) return api.request(`old:${key}`);
+      const fresh = api.request(`new:${key}`).catch(() => MISSED);
+      const first = await Promise.race([fresh, api.sleep(timeout).then(() => MISSED)]);
+      return first !== MISSED ? first : api.request(`old:${key}`);
+    }
+tests:
+  quote.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { getQuote } from "./quote";
+
+    const called = () => api.calls.filter((c) => c.fn === "request").map((c) => c.args[0]);
+
+    describe("getQuote", () => {
+      it("uses only the old path when the flag is off", async () => {
+        api.reset();
+        const q = await getQuote("a", false);
+        expect(q.key).toBe("old:a");
+        expect(called()).toEqual(["old:a"]);
+      });
+
+      it("uses the new path when it answers in time", async () => {
+        api.reset();
+        api.setLatency({ "new:a": 100 });
+        const q = await getQuote("a", true);
+        expect(q.key).toBe("new:a");
+      });
+
+      it("falls back when the new path fails", async () => {
+        api.reset();
+        api.setLatency({ "new:a": 100 });
+        api.failOn("new:a");
+        const q = await getQuote("a", true);
+        expect(q.key).toBe("old:a");
+      });
+
+      it("falls back when the new path is too slow", async () => {
+        api.reset();
+        api.setLatency({ "new:a": 5000, "old:a": 100 });
+        const q = await getQuote("a", true);
+        expect(q.key).toBe("old:a");
+      });
+
+      it("reports a failure when both paths fail", async () => {
+        api.reset();
+        api.setLatency({ "new:a": 100, "old:a": 100 });
+        api.failOn("new:a", "old:a");
+        await expect(getQuote("a", true)).rejects.toThrow("request failed: old:a");
+      });
+    });
+briefRubric:
+  - { id: flag-off, label: "With the flag off, only the old service is called",   stage: release,    keywords: ["flag off", "off", "disabled", "only the old", "old service only", "kill switch", "rollback"] }
+  - { id: fallback, label: "Falls back to the old service when the new one fails", stage: operations, keywords: ["fall back", "fallback", "fails", "error", "old service"] }
+  - { id: timeout,  label: "Gives up on a slow new service after the timeout",     stage: operations, keywords: ["timeout", "slow", "too long", "hang", "race", "deadline"] }
+  - { id: both,     label: "Reports an error when both services fail",             stage: operations, keywords: ["both fail", "both", "reject", "surface", "propagate"] }
+patchVariants:
+  - id: m10-low
+    tier: low
+    flaws: [flag-ignored, no-timeout]
+    flawLines: { quote.ts: [4, 5, 6, 7, 8, 9] }
+    echoMessage: "done. new path first, old path on any error, and it shadow-calls new so we get data even with the flag off. ship it?"
+    files:
+      quote.ts: |
+        import { api } from "api";
+
+        export async function getQuote(key: string, useNew: boolean, timeout = 300) {
+          const fresh = api.request(`new:${key}`).catch(() => null);
+          if (!useNew) return api.request(`old:${key}`);
+          try {
+            return await api.request(`new:${key}`);
+          } catch {
+            return api.request(`old:${key}`);
+          }
+        }
+  - id: m10-mid
+    tier: mid
+    flaws: [no-timeout]
+    flawLines: { quote.ts: [5, 6, 7, 8, 9] }
+    echoMessage: "done. flag off means old path only; with it on, any error from the new service falls back. ship it?"
+    files:
+      quote.ts: |
+        import { api } from "api";
+
+        export async function getQuote(key: string, useNew: boolean, timeout = 300) {
+          if (!useNew) return api.request(`old:${key}`);
+          try {
+            return await api.request(`new:${key}`);
+          } catch {
+            return api.request(`old:${key}`);
+          }
+        }
+  - id: m10-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. flag off is old-only. flag on races the new service against the timeout and falls back on a miss."
+    files:
+      quote.ts: |
+        import { api } from "api";
+
+        const MISSED = Symbol("missed");
+
+        export async function getQuote(key: string, useNew: boolean, timeout = 300) {
+          if (!useNew) return api.request(`old:${key}`);
+          const fresh = api.request(`new:${key}`).catch(() => MISSED);
+          const first = await Promise.race([fresh, api.sleep(timeout).then(() => MISSED)]);
+          return first !== MISSED ? first : api.request(`old:${key}`);
+        }
+ownershipQuestions:
+  - id: q-rollout
+    kind: write
+    artifact: rollout-plan
+    prompt: >-
+      The code is merged. Write the rollout plan you'd post in the launch channel for turning
+      the new quote service on.
+    scaffold: [Steps, What we watch, When we stop, How we roll back]
+    rubric:
+      - { id: staged,   label: "Turns it on in stages (a small share first, then more)",       stage: release,    keywords: ["%", "percent", "canary", "stage", "gradual", "small", "ramp", "internal"] }
+      - { id: watch,    label: "Names what to watch: errors, latency or how often it falls back", stage: operations, keywords: ["error rate", "latency", "p99", "p95", "fallback", "dashboard", "metric", "monitor", "alert"] }
+      - { id: criteria, label: "Says when to stop or move on (a threshold or condition)",       stage: release,    keywords: ["if", "threshold", "above", "below", "exceeds", "criteria", "before moving"] }
+      - { id: rollback, label: "Rolls back by turning the flag off, with no deploy",            stage: release,    keywords: ["flag off", "turn off", "flip", "kill switch", "disable", "roll back", "rollback"] }
+  - id: q-hang
+    kind: multiple-choice
+    prompt: "With the mid-tier patch, what does a rider see when the new service hangs forever?"
+    choices:
+      - "The old service's quote after 300 ms"
+      - "An error after 300 ms"
+      - "Nothing: the request never finishes"
+      - "The new service's quote, eventually"
+    answer: 2
+  - id: q-why-flag
+    kind: explain
+    prompt: "Why ship behind a flag instead of just deploying the new service?"
+    rubric:
+      - { id: fast-undo, label: "Undoing it is a switch, not a redeploy",         stage: release, keywords: ["switch", "flip", "instant", "no deploy", "without deploy", "roll back", "rollback", "turn off"] }
+      - { id: exposure,  label: "Limits who is exposed while it's unproven",      stage: release, keywords: ["some users", "small", "percent", "exposure", "blast radius", "gradual", "canary"] }

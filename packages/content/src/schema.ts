@@ -4,8 +4,40 @@ export const flawCategory = z.enum(["race-condition", "missing-await", "unhandle
 export type FlawCategory = z.infer<typeof flawCategory>;
 
 const files = z.record(z.string().regex(/^[\w.-]+\.(ts|js)$/), z.string());
-const rubricItem = z.object({ id: z.string(), label: z.string(), keywords: z.array(z.string()).min(1) });
+
+/** Where in the software life-cycle a requirement, rubric item or written task sits. */
+export const lifecycleStage = z.enum(["requirements", "design", "implementation", "testing", "review", "release", "operations"]);
+export type LifecycleStage = z.infer<typeof lifecycleStage>;
+
+/**
+ * A rubric item states one idea a good answer contains. Claude judges meaning, so `keywords` are
+ * only the offline fallback (no API key, a used-up daily cap or an error).
+ */
+const rubricItem = z.object({ id: z.string(), label: z.string(), stage: lifecycleStage.optional(), keywords: z.array(z.string()).min(1) });
 export type RubricItem = z.infer<typeof rubricItem>;
+
+/**
+ * The declarative problem statement: what must be true, never how to make it true.
+ * Requirements read as Given / When / Then so each one is a checkable fact about behaviour.
+ */
+const requirement = z.object({ id: z.string(), stage: lifecycleStage.default("implementation"), given: z.string().optional(), when: z.string(), then: z.string() });
+export type Requirement = z.infer<typeof requirement>;
+export const specSchema = z.object({
+  /** The situation, stated as facts about the system and the people using it. */
+  context: z.string(),
+  /** Life-cycle stages the mission exercises, in the order the player meets them. */
+  stages: z.array(lifecycleStage).min(1),
+  requirements: z.array(requirement).min(1),
+  /** Invariants and limits any solution must respect. */
+  constraints: z.array(z.string()).default([]),
+  /** Out of scope, so the player (and Echo) don't over-build. */
+  nonGoals: z.array(z.string()).default([]),
+});
+export type Spec = z.infer<typeof specSchema>;
+
+/** Kinds of document a player can be asked to write. Each is graded by Claude against its rubric. */
+export const artifactKind = z.enum(["requirements", "design-note", "test-plan", "review-comment", "rollout-plan", "runbook", "postmortem", "commit-message"]);
+export type ArtifactKind = z.infer<typeof artifactKind>;
 
 export const flawSchema = z.object({
   id: z.string(),
@@ -23,6 +55,16 @@ const question = z.discriminatedUnion("kind", [
   z.object({ id: z.string(), kind: z.literal("predict-order"), prompt: z.string(), code: z.string(), options: z.array(z.string()), answer: z.array(z.string()) }),
   z.object({ id: z.string(), kind: z.literal("explain"), prompt: z.string(), rubric: z.array(rubricItem).min(1) }),
   z.object({ id: z.string(), kind: z.literal("multiple-choice"), prompt: z.string(), choices: z.array(z.string()).min(2), answer: z.number().int() }),
+  /** A life-cycle artifact the player writes (requirements, test plan, rollout plan, postmortem...). */
+  z.object({
+    id: z.string(),
+    kind: z.literal("write"),
+    artifact: artifactKind,
+    prompt: z.string(),
+    /** Section headings offered as a starting outline. */
+    scaffold: z.array(z.string()).default([]),
+    rubric: z.array(rubricItem).min(1),
+  }),
 ]);
 export type Question = z.infer<typeof question>;
 
@@ -33,8 +75,9 @@ export const missionSchema = z
     sortOrder: z.number().int(),
     type: z.enum(["manual", "assisted", "outage", "hunt"]),
     title: z.string(),
+    /** One-line summary for the city map and cards. The full statement lives in `spec`. */
     objective: z.string(),
-    acceptance: z.array(z.string()).min(1),
+    spec: specSchema,
     license: z.string().optional(),
     /** Licensed skills this mission exercises (delegation and license loss apply to these). */
     skills: z.array(z.string()).default([]),
@@ -57,7 +100,7 @@ export const missionSchema = z
           files,
         }))
       .default([]),
-    ownershipQuestions: z.array(question).min(2).max(3),
+    ownershipQuestions: z.array(question).min(2).max(4),
   })
   .superRefine((m, ctx) => {
     const lines = Object.values(m.starterFiles).join("\n").split("\n").length;

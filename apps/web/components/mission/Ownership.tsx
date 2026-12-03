@@ -3,7 +3,21 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import type { Answer, PublicQuestion } from "@underhood/game";
 import { cx } from "../ui/cx";
 
-/** Phase 5 focus view: Echo is offline, no editor. Three question types, all keyboard-operable. */
+const KIND_LABEL: Record<string, string> = {
+  "predict-order": "predict the order",
+  explain: "explain it",
+  "multiple-choice": "what breaks",
+  requirements: "write the requirements",
+  "design-note": "write a design note",
+  "test-plan": "write a test plan",
+  "review-comment": "write the review comment",
+  "rollout-plan": "write a rollout plan",
+  runbook: "write a runbook",
+  postmortem: "write the postmortem",
+  "commit-message": "write the commit message",
+};
+
+/** Phase 5 focus view: Echo is offline, no editor. Four question types, all keyboard-operable. */
 export function Ownership({ questions, answers, onChange, disabled }: { questions: PublicQuestion[]; answers: Answer[]; onChange: (a: Answer[]) => void; disabled?: boolean }) {
   const get = (id: string) => answers.find((a) => a.id === id) ?? { id };
   const set = (a: Answer) => onChange([...answers.filter((x) => x.id !== a.id), a]);
@@ -13,7 +27,7 @@ export function Ownership({ questions, answers, onChange, disabled }: { question
         <fieldset key={q.id} className="rounded-lg border border-border-default bg-bg-surface p-5" disabled={disabled}>
           <legend className="sr-only">Question {n + 1}</legend>
           <p className="mb-1 font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">
-            question {n + 1} of {questions.length} · {q.kind === "predict-order" ? "predict the order" : q.kind === "explain" ? "explain it" : "what breaks"}
+            question {n + 1} of {questions.length} · {KIND_LABEL[q.kind === "write" ? q.artifact : q.kind]}
           </p>
           <p className="mb-3 text-body text-text-primary">{q.prompt}</p>
           {q.kind === "predict-order" && (
@@ -45,6 +59,27 @@ export function Ownership({ questions, answers, onChange, disabled }: { question
               aria-label={q.prompt}
               className="w-full rounded-md border border-border-strong bg-bg-base p-3 text-body placeholder:text-text-subtle"
             />
+          )}
+          {q.kind === "write" && (
+            <>
+              <textarea
+                value={get(q.id).text ?? ""}
+                onChange={(e) => set({ id: q.id, text: e.target.value })}
+                maxLength={6000}
+                rows={10}
+                placeholder={q.scaffold.length ? q.scaffold.map((h) => `${h}:\n`).join("\n") : "Write it the way you'd post it for your team."}
+                aria-label={q.prompt}
+                className="w-full rounded-md border border-border-strong bg-bg-base p-3 font-mono text-code placeholder:text-text-subtle"
+              />
+              <div className="mt-2 flex items-center justify-between gap-3 text-small text-text-subtle">
+                <span>Any format works. It's graded on what it says, not on keywords.</span>
+                {q.scaffold.length > 0 && !(get(q.id).text ?? "").trim() && (
+                  <button type="button" onClick={() => set({ id: q.id, text: q.scaffold.map((h) => `${h}:\n`).join("\n") })} className="shrink-0 underline hover:text-text-primary">
+                    Use the outline
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </fieldset>
       ))}
