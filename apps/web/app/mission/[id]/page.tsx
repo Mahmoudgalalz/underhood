@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { districts, missions } from "@underhood/content";
+import { DesktopGate } from "@/components/shell/DesktopGate";
 import { MissionClient } from "./MissionClient";
 
 export const dynamicParams = false;
@@ -20,5 +21,9 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
   if (!m) notFound();
   const next = missions.find((x) => x.district === m.district && x.sortOrder === m.sortOrder + 1);
   const district = districts.find((d) => d.id === m.district)?.name ?? "The Loop";
-  return <MissionClient id={m.id} district={district} nextHref={next ? `/mission/${next.id}` : "/city/loop"} />;
+  return (
+    <DesktopGate>
+      <MissionClient id={m.id} district={district} nextHref={next ? `/mission/${next.id}` : "/city/loop"} />
+    </DesktopGate>
+  );
 }

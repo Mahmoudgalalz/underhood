@@ -15,18 +15,20 @@ export function LandingViewed() {
 }
 
 /**
- * The main call to action. At 1024 px and up it starts mission 0; below that (gameplay is
- * desktop-only) it says so and offers to copy the link for later.
+ * The main call to action. On desktop it starts mission 0; on small screens (gameplay is
+ * desktop-only) it opens today's Daily Diff, which works on a phone, and offers to copy the link.
  */
 export function PlayCta({ location, label = "Play the first mission", size = "lg" }: { location: string; label?: string; size?: "sm" | "lg" }) {
   const [copied, setCopied] = useState(false);
   return (
     <>
-      <Link href="/play/intro" onClick={() => track("cta_clicked", { location })} className={buttonClass("primary", size, "max-md:hidden")}>
+      <Link href="/play/intro" onClick={() => track("cta_clicked", { location })} className={buttonClass("primary", size, "max-lg:hidden")}>
         {label} <span aria-hidden>→</span>
       </Link>
-      <span className={cx("inline-flex flex-wrap items-center gap-2 md:hidden")}>
-        <span className={buttonClass("primary", size, "pointer-events-none")}>Play on desktop</span>
+      <span className={cx("inline-flex flex-wrap items-center gap-2 lg:hidden")}>
+        <Link href="/daily" onClick={() => track("cta_clicked", { location, action: "daily" })} className={buttonClass("primary", size)}>
+          Play today&apos;s Daily Diff
+        </Link>
         <button
           type="button"
           className={buttonClass("secondary", size)}
@@ -35,10 +37,47 @@ export function PlayCta({ location, label = "Play the first mission", size = "lg
             navigator.clipboard?.writeText(window.location.origin).then(() => setCopied(true), () => {});
           }}
         >
-          {copied ? "Copied" : "Copy link"}
+          {copied ? "Copied" : "Copy link for desktop"}
         </button>
       </span>
     </>
+  );
+}
+
+/** "Challenge a friend" under Spot the bug: shares a link to today's Daily Diff. */
+export function ChallengeFriend() {
+  const [state, setState] = useState<"idle" | "copied">("idle");
+  async function go() {
+    const url = `${window.location.origin}/daily`;
+    const text = "One AI-written patch, one flaw. Can you spot it?";
+    track("cta_clicked", { location: "challenge_friend" });
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Underhood Daily Diff", text, url });
+        track("daily_shared", { network: "native", source: "landing" });
+        return;
+      } catch {
+        /* cancelled or unsupported: fall back to copying */
+      }
+    }
+    navigator.clipboard?.writeText(`${text} ${url}`).then(
+      () => {
+        setState("copied");
+        track("daily_shared", { network: "copy", source: "landing" });
+      },
+      () => {},
+    );
+  }
+  return (
+    <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-text-secondary">
+      <button type="button" onClick={go} className="font-semibold text-brand-amber hover:underline">
+        Challenge a friend
+      </button>
+      <span aria-live="polite">{state === "copied" ? "Link to today's Daily Diff copied." : "A new diff to review every day, on any screen."}</span>
+      <Link href="/daily" className="hover:text-text-primary hover:underline">
+        Play today&apos;s diff
+      </Link>
+    </p>
   );
 }
 
@@ -65,10 +104,9 @@ export function LandingNav() {
           <Link href="/signin" className={buttonClass("ghost", "sm", "max-sm:hidden")}>
             Sign in
           </Link>
-          <Link href="/play/intro" onClick={() => track("cta_clicked", { location: "nav" })} className={buttonClass("primary", "sm", "max-md:hidden")}>
+          <Link href="/play/intro" onClick={() => track("cta_clicked", { location: "nav" })} className={buttonClass("primary", "sm", "max-lg:hidden")}>
             Play free
-          </Link>
-        </div>
+          </Link>        </div>
       </nav>
     </header>
   );

@@ -57,6 +57,10 @@ export function CityClient() {
               </Link>
             </div>
           </div>
+          <nav aria-label="Daily and timed modes" className="flex flex-wrap gap-2 rounded-lg border border-border-default bg-bg-surface p-4">
+            <Link href="/daily" className={buttonClass("secondary", "sm")}>Daily Diff</Link>
+            <Link href="/gauntlet" className={buttonClass("secondary", "sm")}>Review Gauntlet</Link>
+          </nav>
           {coach && (
             <div role="note" className="rounded-lg border border-echo-violet bg-bg-surface p-4 motion-safe:animate-[uh-in_300ms_var(--ease-ui)]">
               <p className="text-small">

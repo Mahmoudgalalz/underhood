@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DesktopGate } from "@/components/shell/DesktopGate";
 import { IntroClient } from "./IntroClient";
 
 export const metadata: Metadata = {
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function IntroPage() {
-  return <IntroClient />;
+  return (
+    <DesktopGate>
+      <IntroClient />
+    </DesktopGate>
+  );
 }
