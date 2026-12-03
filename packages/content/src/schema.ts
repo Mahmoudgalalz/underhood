@@ -196,3 +196,30 @@ export type PuzzleSource = z.infer<typeof puzzleSchema>;
 export type Puzzle = { id: string; base: string; file: string; code: string; flaw: string; category: FlawCategory; title: string; why: string; lines: number[] };
 /** A correct snippet, shown as a clean diff in the Gauntlet. */
 export type CleanSnippet = { id: string; base: string; file: string; code: string };
+
+/**
+ * The learning check: the same auto-graded questions before mission 1 and after mission 8, so the
+ * change in score measures learning (docs/ANALYTICS.md). Public on purpose: it's graded in the browser.
+ */
+const checkQuestion = z.discriminatedUnion("kind", [
+  z.object({ id: z.string(), topic: z.string(), kind: z.literal("predict-order"), prompt: z.string(), code: z.string(), options: z.array(z.string()).min(2), answer: z.array(z.string()).min(2) }),
+  z.object({ id: z.string(), topic: z.string(), kind: z.literal("multiple-choice"), prompt: z.string(), code: z.string().optional(), choices: z.array(z.string()).min(2), answer: z.number().int().min(0) }),
+]);
+export const learningCheckFile = z
+  .object({
+    title: z.string(),
+    intro: z.string(),
+    /** Mission sort orders: shown after `before` is done and `after` is passed. */
+    preAfterMission: z.number().int(),
+    postAfterMission: z.number().int(),
+    questions: z.array(checkQuestion).min(3).max(8),
+  })
+  .superRefine((f, ctx) => {
+    for (const q of f.questions) {
+      if (q.kind === "predict-order" && JSON.stringify([...q.answer].sort()) !== JSON.stringify([...q.options].sort()))
+        ctx.addIssue({ code: "custom", message: `${q.id}: answer must use every option exactly once` });
+      if (q.kind === "multiple-choice" && q.answer >= q.choices.length) ctx.addIssue({ code: "custom", message: `${q.id}: answer out of range` });
+    }
+  });
+export type LearningCheck = z.infer<typeof learningCheckFile>;
+export type LearningCheckQuestion = LearningCheck["questions"][number];

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { track } from "@/lib/client/analytics";
+import { DistrictWaitlist, nextDistrict } from "../city/DistrictWaitlist";
 import { LicenseBadge } from "../game/LicenseBadge";
 import { buttonClass } from "../ui/Button";
 import { EchoCore } from "../ui/Echo";
@@ -15,10 +16,14 @@ const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matc
 /* ------------------------------------------------------------------ phases */
 
 const field = "rounded-md border border-border-strong bg-bg-base px-3 py-2.5 text-[14px]";
-const PHASES: { name: string; line: string; body: () => React.ReactNode }[] = [
+// The spec planned a 6 s video clip per phase. There are no clips: each phase is a live mock
+// built from real components, plus a one-sentence text description (`desc`) shown under it and
+// tied to the panel with aria-describedby. If clips are added, give each a <track kind="captions">.
+const PHASES: { name: string; line: string; desc: string; body: () => React.ReactNode }[] = [
   {
     name: "Brief",
     line: "Tell Echo what done means.",
+    desc: "A brief with three fields filled in: the goal, the limits, and how you'll know it's done.",
     body: () => (
       <>
         {[
@@ -38,6 +43,7 @@ const PHASES: { name: string; line: string; body: () => React.ReactNode }[] = [
   {
     name: "Generate",
     line: "Echo writes the patch.",
+    desc: "Echo, a violet core, types the patch while its energy gauge drops by one ask.",
     body: () => (
       <>
         <div className="flex gap-3 rounded-lg border border-echo-violet bg-bg-surface p-4">
@@ -57,6 +63,7 @@ const PHASES: { name: string; line: string; body: () => React.ReactNode }[] = [
   {
     name: "Review",
     line: "Find what's wrong before it ships.",
+    desc: "A four-line diff of retry.ts. The while (true) line is flagged as the one you wouldn't ship.",
     body: () => (
       <>
         <div className="overflow-hidden rounded-lg border border-border-default bg-bg-base font-mono text-[14px] leading-6">
@@ -86,6 +93,7 @@ const PHASES: { name: string; line: string; body: () => React.ReactNode }[] = [
   {
     name: "Deploy",
     line: "Watch your code run in the city.",
+    desc: "Packets run through the city. Two checks pass; the third fails because it's still retrying at attempt 7.",
     body: () => (
       <>
         <div className="flex h-[52px] items-center gap-1.5 rounded-md border border-border-default bg-bg-base px-2">
@@ -112,6 +120,7 @@ const PHASES: { name: string; line: string; body: () => React.ReactNode }[] = [
   {
     name: "Own it",
     line: "Echo goes offline. Prove you understand it.",
+    desc: "Echo is offline. You answer what breaks if attempt++ is removed, with no help.",
     body: () => (
       <>
         <div className="flex items-center gap-2.5 text-text-subtle">
@@ -208,7 +217,7 @@ export function PhaseTabs() {
           );
         })}
       </div>
-      <div id="phase-panel" role="tabpanel" aria-labelledby={`phase-tab-${cur}`} className="flex min-h-[400px] flex-col overflow-hidden rounded-lg border border-border-default bg-bg-base">
+      <div id="phase-panel" role="tabpanel" aria-labelledby={`phase-tab-${cur}`} aria-describedby="phase-desc" className="flex min-h-[400px] flex-col overflow-hidden rounded-lg border border-border-default bg-bg-base">
         <div className="flex h-11 items-center gap-2.5 border-b border-border-default px-4 text-small text-text-secondary">
           <span className="text-text-primary">The Loop · Retry Storm</span>
           <span>{p.name}</span>
@@ -221,6 +230,9 @@ export function PhaseTabs() {
         <div key={cur} className="grid flex-1 content-start gap-3 p-5 motion-safe:animate-[uh-in_300ms_var(--ease-ui)]">
           {p.body()}
         </div>
+        <p id="phase-desc" className="border-t border-border-default px-5 py-3 text-small text-text-subtle">
+          {p.desc}
+        </p>
       </div>
     </div>
   );
@@ -586,7 +598,7 @@ export function CityScout({ districts, missions }: { districts: District[]; miss
               <b className="font-display text-[20px] leading-7 font-semibold">{d.name}</b>
               <span className="text-small text-text-secondary">{d.subject}</span>
               <span className={cx("font-mono text-[12px] leading-4 font-medium", d.isOpen ? "text-brand-amber" : "text-text-subtle")}>
-                {d.isOpen ? `Open · ${missions.length} missions` : "Coming soon"}
+                {d.isOpen ? `Open · ${missions.length} missions` : d.id === nextDistrict?.id ? "Next district opens" : "Coming soon"}
               </span>
             </button>
           );
@@ -623,9 +635,16 @@ export function CityScout({ districts, missions }: { districts: District[]; miss
             ))}
           </ol>
         ) : (
-          <p className="text-text-secondary">
-            <b className="text-text-primary">{sel.name}</b> is still in fog. Its missions open after {open.name}. {sel.subject}
-          </p>
+          <div className="space-y-4">
+            <p className="text-text-secondary">
+              <b className="text-text-primary">{sel.name}</b> is still in fog. Its missions open after {open.name}. {sel.subject}
+            </p>
+            {sel.id === nextDistrict?.id && (
+              <div className="max-w-[440px]">
+                <DistrictWaitlist districtId={sel.id} location="landing" />
+              </div>
+            )}
+          </div>
         )}
       </div>
     </>

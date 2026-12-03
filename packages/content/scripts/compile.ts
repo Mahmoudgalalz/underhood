@@ -2,6 +2,7 @@
  * content/ YAML -> validated -> two generated modules:
  *   generated/public.ts  client-safe: no rubrics, no flaw ids per variant, no solutions, no tests
  *   generated/server.ts  everything (import only from Route Handlers)
+ *   generated/learning-check.ts  the before/after learning check (public, graded in the browser)
  * `--check` validates and runs the structural content check without writing.
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,7 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import ts from "typescript";
-import { districtFile, docsFile, flawSchema, missionSchema, puzzleSchema, type CleanSnippet, type Flaw, type Mission, type Puzzle, type PuzzleSource } from "../src/schema";
+import { districtFile, docsFile, flawSchema, learningCheckFile, missionSchema, puzzleSchema, type CleanSnippet, type Flaw, type LearningCheck, type Mission, type Puzzle, type PuzzleSource } from "../src/schema";
 // The mutation engine lives in @underhood/game, which depends on this package; import the file
 // directly (it is self-contained) rather than create a package cycle.
 import { mutate } from "../../game/src/mutate";
@@ -32,6 +33,7 @@ const yamls = (dir: string) => readdirSync(join(root, dir)).filter((f) => f.ends
 const world = load<ReturnType<typeof districtFile.parse>>(join(root, "district.yaml"), districtFile);
 const flaws = yamls("flaws").map((f) => load<Flaw>(f, flawSchema)).filter(Boolean) as Flaw[];
 const docs = load<ReturnType<typeof docsFile.parse>>(join(root, "docs.yaml"), docsFile);
+const learningCheck = load<LearningCheck>(join(root, "learning-check.yaml"), learningCheckFile);
 const missions = (yamls("missions").map((f) => load<Mission>(f, missionSchema)).filter(Boolean) as Mission[]).sort((a, b) => a.sortOrder - b.sortOrder);
 
 // ---- Cross-reference / content check ----
@@ -131,6 +133,9 @@ if (puzzles.length < 30) errors.push(`puzzles: only ${puzzles.length} (snippet, 
 const pids = puzzles.map((p) => p.id);
 for (const d of pids.filter((id, i) => pids.indexOf(id) !== i)) errors.push(`puzzles: duplicate id ${d}`);
 
+if (learningCheck)
+  for (const at of [learningCheck.preAfterMission, learningCheck.postAfterMission])
+    if (!missions.some((m) => m.sortOrder === at)) errors.push(`learning-check.yaml: no mission with sortOrder ${at}`);
 const ids = [...missions.map((m) => m.id), ...flaws.map((f) => f.id)];
 for (const d of ids.filter((id, i) => ids.indexOf(id) !== i)) errors.push(`duplicate id ${d}`);
 
@@ -194,11 +199,16 @@ export const puzzles: Puzzle[] = ${JSON.stringify(dailyOrder, null, 2)};
 export const cleanSnippets: CleanSnippet[] = ${JSON.stringify(cleanSnippets, null, 2)};
 `;
 
+const learningCheckTs = `${header}import type { LearningCheck } from "../src/schema";
+/** Graded in the browser (guests too), so the answers ship. See content/learning-check.yaml. */
+export const learningCheck: LearningCheck = ${JSON.stringify(learningCheck, null, 2)};
+`;
 if (!checkOnly) {
   mkdirSync(join(pkg, "generated"), { recursive: true });
   writeFileSync(join(pkg, "generated/intro.ts"), introTs);
   writeFileSync(join(pkg, "generated/flaws.ts"), flawsTs);
   writeFileSync(join(pkg, "generated/docs.ts"), docsTs);
+  writeFileSync(join(pkg, "generated/learning-check.ts"), learningCheckTs);
   writeFileSync(join(pkg, "generated/public.ts"), pub);
   writeFileSync(join(pkg, "generated/server.ts"), server);
   writeFileSync(join(pkg, "generated/puzzles.ts"), puzzlesTs);

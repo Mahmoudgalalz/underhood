@@ -7,6 +7,7 @@ import { LicenseBadge } from "@/components/game/LicenseBadge";
 import { Wordmark } from "@/components/shell/Wordmark";
 import { buttonClass } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
+import { ProfilePostmortems } from "@/components/profile/Postmortems";
 
 export const dynamic = "force-dynamic";
 
@@ -93,6 +94,8 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
             ))}
           </ol>
         </section>
+
+        <ProfilePostmortems handle={p.handle} />
       </main>
     </div>
   );

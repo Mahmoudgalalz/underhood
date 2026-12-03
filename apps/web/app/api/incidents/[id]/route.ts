@@ -9,5 +9,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (user instanceof Response) return user;
   const c = await ownIncident(user, (await params).id);
   if (c instanceof Response) return c;
-  return json(await incidentView(user, c));
+  // The written postmortem (if any) rides along; lib/incidents.ts stays about the trace.
+  return json({ ...(await incidentView(user, c)), postmortem: c.postmortem ?? null });
 }

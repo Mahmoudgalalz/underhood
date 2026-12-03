@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { PUBLIC_APP_ENV } from "@/lib/env";
 import { tokens } from "@underhood/ui/tokens";
 import { ToastProvider } from "@/components/ui/Toast";
+import { ConsentBanner } from "@/components/shell/ConsentBanner";
+import { ReportProblem } from "@/components/shell/ReportProblem";
 import "./globals.css";
 
 const isProd = PUBLIC_APP_ENV === "production";
@@ -33,7 +35,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             staging
           </div>
         )}
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          {children}
+          <ReportProblem />
+          <ConsentBanner />
+        </ToastProvider>
       </body>
     </html>
   );

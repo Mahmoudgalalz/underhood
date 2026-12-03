@@ -9,7 +9,8 @@
     "./intro": "./generated/intro.ts",
     "./flaws": "./generated/flaws.ts",
     "./docs": "./generated/docs.ts",
-    "./puzzles": "./generated/puzzles.ts"
+    "./puzzles": "./generated/puzzles.ts",
+    "./learning-check": "./generated/learning-check.ts"
   },
   "scripts": {
     "build": "tsx scripts/compile.ts",

@@ -6,6 +6,8 @@ import { useMe } from "@/lib/client/me";
 import { TopBar } from "@/components/shell/TopBar";
 import { CityMap } from "@/components/city/CityMap";
 import { GuestReminder, IncidentBanner } from "@/components/city/Banners";
+import { DistrictWaitlist, nextDistrict } from "@/components/city/DistrictWaitlist";
+import { LearningCheckCard } from "@/components/city/LearningCheck";
 import { SignInCard } from "@/components/auth/SignInCard";
 import { Modal } from "@/components/ui/Modal";
 import { buttonClass } from "@/components/ui/Button";
@@ -64,6 +66,15 @@ export function CityClient() {
             <Link href="/daily" className={buttonClass("secondary", "sm")}>Daily Diff</Link>
             <Link href="/gauntlet" className={buttonClass("secondary", "sm")}>Review Gauntlet</Link>
           </nav>
+          <LearningCheckCard me={me} />
+          {nextDistrict && (
+            <div className="rounded-lg border border-border-default bg-bg-surface p-6">
+              <p className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">next district opens</p>
+              <h2 className="mt-1 font-display text-heading font-semibold">{nextDistrict.name}</h2>
+              <p className="mt-1 mb-4 text-small text-text-secondary">{nextDistrict.subject}</p>
+              {me && <DistrictWaitlist districtId={nextDistrict.id} signedInEmail={me.user?.email} location="city" />}
+            </div>
+          )}
           {coach && (
             <div role="note" className="rounded-lg border border-echo-violet bg-bg-surface p-4 motion-safe:animate-[uh-in_300ms_var(--ease-ui)]">
               <p className="text-small">

@@ -7,11 +7,20 @@
   // environments, so each env repeats them.
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "underhood-local",
-  "main": ".open-next/worker.js",
+  // custom-worker.ts wraps OpenNext's generated .open-next/worker.js and adds the cron `scheduled` handler.
+  "main": "custom-worker.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
+  // Cron Triggers (custom-worker.ts maps each expression to a job in lib/cron.ts):
+  //   "7 * * * *"   hourly: opt-in "incident fired" emails
+  //   "41 15 * * *" daily:  the weekly on-call digest (each player at most once per ISO week; spread
+  //                 over days to stay under Resend's free 100 emails/day)
+  // Workers Free allows 5 cron triggers per account: 2 here x (staging + production) = 4.
+  // Test locally: `pnpm build:worker && pnpm exec wrangler dev --test-scheduled`, then open
+  //   http://localhost:8787/__scheduled?cron=7+*+*+*+*
+  "triggers": { "crons": ["7 * * * *", "41 15 * * *"] },
   "workers_dev": false,
   "preview_urls": false,
   "d1_databases": [
@@ -36,6 +45,7 @@
     "staging": {
       "name": "underhood-staging",
       "routes": [{ "pattern": "underhood-dev.kroking.dev", "custom_domain": true }],
+      "triggers": { "crons": ["7 * * * *", "41 15 * * *"] },
       "d1_databases": [
         { "binding": "DB", "database_name": "underhood-staging", "database_id": "REPLACE_WITH_STAGING_D1_ID", "migrations_dir": "../../packages/db/migrations" }
       ],
@@ -53,6 +63,7 @@
     "production": {
       "name": "underhood",
       "routes": [{ "pattern": "underhood.kroking.dev", "custom_domain": true }],
+      "triggers": { "crons": ["7 * * * *", "41 15 * * *"] },
       "d1_databases": [
         { "binding": "DB", "database_name": "underhood-production", "database_id": "REPLACE_WITH_PRODUCTION_D1_ID", "migrations_dir": "../../packages/db/migrations" }
       ],

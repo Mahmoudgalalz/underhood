@@ -34,10 +34,22 @@ export async function GET(req: Request) {
   });
 }
 
+const LearningScore = z.object({ score: z.number().int().min(0).max(10), at: z.number().int().positive() });
 const Patch = z.object({
   handle: z.string().max(20).optional(),
   aiUsage: z.enum(["daily", "sometimes", "rarely"]).optional(),
-  settings: z.object({ reducedMotion: z.boolean().optional(), sound: z.boolean().optional(), echoSpeed: z.number().min(0.5).max(3).optional() }).optional(),
+  settings: z
+    .object({
+      reducedMotion: z.boolean().optional(),
+      sound: z.boolean().optional(),
+      echoSpeed: z.number().min(0.5).max(3).optional(),
+      timersOff: z.boolean().optional(),
+      screenReader: z.boolean().optional(),
+      incidentEmail: z.boolean().optional(),
+      onCallEmail: z.boolean().optional(),
+      learningCheck: z.object({ pre: LearningScore.optional(), post: LearningScore.optional() }).optional(),
+    })
+    .optional(),
 });
 
 export async function PATCH(req: Request) {
@@ -58,7 +70,15 @@ export async function PATCH(req: Request) {
     .set({
       ...(handle !== undefined ? { handle: handle.toLowerCase() } : {}),
       ...(aiUsage ? { aiUsage } : {}),
-      ...(settings ? { settings: { ...(user.settings ?? {}), ...settings } } : {}),
+      ...(settings
+        ? {
+            settings: {
+              ...(user.settings ?? {}),
+              ...settings,
+              ...(settings.learningCheck ? { learningCheck: { ...(user.settings?.learningCheck ?? {}), ...settings.learningCheck } } : {}),
+            },
+          }
+        : {}),
     })
     .where(eq(schema.user.id, user.id));
   await purgeProfile(user.handle);
@@ -77,6 +97,15 @@ export async function DELETE(req: Request) {
     d.delete(schema.attempts).where(eq(schema.attempts.userId, user.id)),
     d.delete(schema.userLicenses).where(eq(schema.userLicenses.userId, user.id)),
     d.delete(schema.guestImports).where(eq(schema.guestImports.userId, user.id)),
+    d.delete(schema.userBadges).where(eq(schema.userBadges.userId, user.id)),
+    d.delete(schema.certificates).where(eq(schema.certificates.userId, user.id)),
+    d.delete(schema.examAttempts).where(eq(schema.examAttempts.userId, user.id)),
+    d.delete(schema.dailyResults).where(eq(schema.dailyResults.userId, user.id)),
+    d.delete(schema.gauntletRuns).where(eq(schema.gauntletRuns.userId, user.id)),
+    d.delete(schema.drillStats).where(eq(schema.drillStats.userId, user.id)),
+    d.delete(schema.reports).where(eq(schema.reports.userId, user.id)),
+    d.delete(schema.districtWaitlist).where(eq(schema.districtWaitlist.email, user.email)),
+    d.delete(schema.waitlist).where(eq(schema.waitlist.email, user.email)),
     d.delete(schema.session).where(eq(schema.session.userId, user.id)),
     d.delete(schema.account).where(eq(schema.account.userId, user.id)),
     d.delete(schema.user).where(eq(schema.user.id, user.id)),

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import type { UserSettings } from "@underhood/db/schema";
 import { identify, track } from "./analytics";
 
 export type MissionProgress = { status: "in_progress" | "passed" | "mastered" | "failed"; total: number | null; postmortem: boolean; inProgressId?: string };
@@ -13,7 +14,7 @@ export interface Me {
     xp: number;
     rank: string;
     aiUsage: string | null;
-    settings: { reducedMotion?: boolean; sound?: boolean; echoSpeed?: number };
+    settings: UserSettings;
   } | null;
   nextRank?: { rank: string; xp: number } | null;
   licenses?: { id: string; state: "earned" | "delegated" }[];

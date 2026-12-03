@@ -1,5 +1,6 @@
 "use client";
 import type { Frame } from "@underhood/sim";
+import { OctagonX } from "lucide-react";
 import { cx } from "../ui/cx";
 
 /**
@@ -10,13 +11,13 @@ export function LanesBoard({ frame: f, labels }: { frame: Frame | null; labels: 
   return (
     <div className="grid h-full grid-rows-[auto_1fr_1fr] gap-4 overflow-hidden p-6">
       <Lane name="Call stack" hint="the worker arm: one thing at a time" tone="amber">
-        {f?.running ? <Chip label={f.running.label} labels={labels} tone="amber" running /> : <span className="text-small text-text-subtle">idle</span>}
+        {f?.running ? <Chip label={f.running.label} labels={labels} tone="amber" running error={f.running.state === "error"} /> : <span className="text-small text-text-subtle">idle</span>}
       </Lane>
       <Lane name="Microtasks" hint="promise reactions, queueMicrotask: drained first" tone="cyan">
-        {f?.micro.map((x) => <Chip key={x.id} label={x.label} labels={labels} tone="cyan" />)}
+        {f?.micro.map((x) => <Chip key={x.id} label={x.label} labels={labels} tone="cyan" error={x.state === "error"} />)}
       </Lane>
       <Lane name="Macrotasks" hint="timers: one per turn of the loop" tone="cyan">
-        {f?.macro.map((x) => <Chip key={x.id} label={x.label} labels={labels} tone="cyan" />)}
+        {f?.macro.map((x) => <Chip key={x.id} label={x.label} labels={labels} tone="cyan" error={x.state === "error"} />)}
       </Lane>
     </div>
   );
@@ -33,17 +34,19 @@ function Lane({ name, hint, tone, children }: { name: string; hint: string; tone
     </section>
   );
 }
-function Chip({ label, labels, tone, running }: { label: string; labels: boolean; tone: "amber" | "cyan"; running?: boolean }) {
+/** An error chip carries an icon and an "Error:" label, not just the red border. */
+function Chip({ label, labels, tone, running, error }: { label: string; labels: boolean; tone: "amber" | "cyan"; running?: boolean; error?: boolean }) {
   return (
     <span
       className={cx(
         "inline-flex h-7 items-center gap-1.5 rounded-sm border px-2 font-mono text-[12px] motion-safe:animate-[uh-in_200ms_var(--ease-ui)]",
-        tone === "amber" ? "border-brand-amber text-brand-amber" : "border-data-cyan text-data-cyan",
-        running && "bg-brand-amber/16",
+        error ? "border-status-incident text-status-incident" : tone === "amber" ? "border-brand-amber text-brand-amber" : "border-data-cyan text-data-cyan",
+        running && !error && "bg-brand-amber/16",
       )}
     >
-      <span className={cx("size-2 rotate-45", tone === "amber" ? "bg-brand-amber" : "bg-data-cyan")} aria-hidden />
-      {labels ? label : null}
+      {error ? <OctagonX size={12} aria-hidden /> : <span className={cx("size-2 rotate-45", tone === "amber" ? "bg-brand-amber" : "bg-data-cyan")} aria-hidden />}
+      {error && <span className="font-semibold">Error:</span>}
+      {labels || error ? label : null}
     </span>
   );
 }

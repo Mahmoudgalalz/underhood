@@ -8,9 +8,16 @@ import { buttonClass } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { ShiftHud } from "./shift";
 
-/** Fires landing_viewed once per page view. */
+/** Fires landing_viewed once per page view, with `ref` from the URL (?ref=badge, ?ref=daily...). */
 export function LandingViewed() {
-  useEffect(() => track("landing_viewed", { referrer: document.referrer || undefined }), []);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    track("landing_viewed", {
+      ref: q.get("ref")?.slice(0, 40) || undefined,
+      utm_source: q.get("utm_source")?.slice(0, 40) || undefined,
+      referrer: document.referrer ? new URL(document.referrer).hostname : undefined,
+    });
+  }, []);
   return null;
 }
 
@@ -113,8 +120,21 @@ export function LandingNav() {
 }
 
 /** Teams waitlist: Turnstile-checked, stored in D1. */
+const TEAM_SIZES = ["1", "2-10", "11-50", "51-200", "200+"] as const;
+const ROLES = [
+  ["manager", "Engineering manager"],
+  ["lead", "Tech lead"],
+  ["developer", "Developer"],
+  ["educator", "Educator or bootcamp"],
+  ["other", "Something else"],
+] as const;
+const select =
+  "h-11 w-full rounded-md border border-border-strong bg-bg-base px-3 text-[15px] text-text-primary focus:border-brand-amber focus:outline-none";
+
 export function Waitlist() {
   const [email, setEmail] = useState("");
+  const [teamSize, setTeamSize] = useState("");
+  const [role, setRole] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [msg, setMsg] = useState("");
   async function submit(e: React.FormEvent) {
@@ -122,13 +142,13 @@ export function Waitlist() {
     setState("sending");
     try {
       const turnstileToken = await getTurnstileToken();
-      const r = await fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, turnstileToken }) });
+      const r = await fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, teamSize: teamSize || undefined, role: role || undefined, turnstileToken }) });
       if (!r.ok) {
         const b = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
         throw new Error(b?.error?.message ?? (r.status === 429 ? "Too many tries. Wait a minute." : "Something went wrong. Try again."));
       }
       setState("done");
-      track("waitlist_joined");
+      track("waitlist_joined", { team_size: teamSize || undefined, role: role || undefined });
     } catch (err) {
       setState("error");
       setMsg((err as Error).message);
@@ -142,6 +162,30 @@ export function Waitlist() {
     );
   return (
     <form onSubmit={submit} className="flex flex-col gap-2.5">
+      <div className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
+        <label className="text-small text-text-secondary">
+          <span className="mb-1 block">Team size (optional)</span>
+          <select value={teamSize} onChange={(e) => setTeamSize(e.target.value)} className={select}>
+            <option value="">Choose</option>
+            {TEAM_SIZES.map((t) => (
+              <option key={t} value={t}>
+                {t === "1" ? "Just me" : `${t} people`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-small text-text-secondary">
+          <span className="mb-1 block">Your role (optional)</span>
+          <select value={role} onChange={(e) => setRole(e.target.value)} className={select}>
+            <option value="">Choose</option>
+            {ROLES.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <label className="text-small font-semibold" htmlFor="wl-email">
         Work email
       </label>

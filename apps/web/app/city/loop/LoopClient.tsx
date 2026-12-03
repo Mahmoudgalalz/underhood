@@ -8,6 +8,7 @@ import { GUEST_INTRO_KEY, loadGuest } from "@/lib/client/guest";
 import { missionHref, nodeState, ordered } from "@/lib/client/progress";
 import { TopBar } from "@/components/shell/TopBar";
 import { GuestReminder, IncidentBanner } from "@/components/city/Banners";
+import { LearningCheckCard } from "@/components/city/LearningCheck";
 import { NodeMark, nodeLabel, type NodeState } from "@/components/game/MissionNode";
 import { LicenseBadge } from "@/components/game/LicenseBadge";
 import { SignInCard } from "@/components/auth/SignInCard";
@@ -56,6 +57,7 @@ export function LoopClient() {
           </ul>
         </div>
 
+        <LearningCheckCard me={me} className="mb-6 max-w-[560px]" />
         <ol className="grid grid-cols-3 gap-4">
           {missionsHere.map((m, i) => {
             const state: NodeState = me ? nodeState(me, m.id, guestDone) : "locked";
