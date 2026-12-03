@@ -31,7 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="min-h-dvh bg-bg-base text-text-primary">
         {PUBLIC_APP_ENV === "staging" && (
-          <div className="fixed bottom-3 left-3 z-[var(--uh-z-toast)] rounded-sm border border-status-warning px-2 py-1 font-mono text-small text-status-warning">
+          <div className="fixed bottom-[calc(var(--uh-dock)+12px)] left-3 z-[var(--uh-z-toast)] rounded-sm border border-status-warning px-2 py-1 font-mono text-small text-status-warning">
             staging
           </div>
         )}

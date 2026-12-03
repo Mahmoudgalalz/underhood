@@ -14,6 +14,10 @@
 @layer base {
   html { background: var(--uh-color-bg-base); color: var(--uh-color-text-primary); color-scheme: dark; }
   body { font-family: var(--uh-font-body); font-size: var(--uh-text-body-size); line-height: var(--uh-text-body-line); -webkit-font-smoothing: antialiased; }
+  /* Height of the bottom dock (the consent bar while it's shown). Floating buttons and toasts sit
+     above it, and the page gets the same padding so the bar never covers the end of the content. */
+  :root { --uh-dock: 0px; }
+  body { padding-bottom: var(--uh-dock); }
   :focus-visible { outline: 2px solid var(--uh-color-brand-amber); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
