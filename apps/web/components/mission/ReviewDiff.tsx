@@ -19,6 +19,7 @@ export function ReviewDiff({
   onToggle,
   reveal,
   disabled,
+  typed,
 }: {
   before: string;
   after: string;
@@ -27,8 +28,11 @@ export function ReviewDiff({
   onToggle?: (l: FlaggedLine) => void;
   reveal?: number[];
   disabled?: boolean;
+  /** While Echo is "writing": show only the first `typed` rows, with a cursor after them. */
+  typed?: number;
 }) {
-  const lines = useMemo(() => diffLines(before, after), [before, after]);
+  const all = useMemo(() => diffLines(before, after), [before, after]);
+  const lines = typed === undefined ? all : all.slice(0, typed);
   return (
     <div className="font-mono text-code" role="group" aria-label={`Diff of ${file}. Select a line to flag it.`}>
       <div className="sticky top-0 z-[1] border-b border-border-default bg-bg-surface px-4 py-2 text-small text-text-secondary">{file}</div>
@@ -72,6 +76,14 @@ export function ReviewDiff({
           </button>
         );
       })}
+      {typed !== undefined && typed < all.length && (
+        <div className="flex items-center gap-3 px-4" aria-hidden>
+          <span className="w-8" />
+          <span className="w-8" />
+          <span className="w-4" />
+          <span className="h-4 w-2 bg-echo-violet motion-safe:animate-[uh-pulse_0.8s_ease-in-out_infinite]" />
+        </div>
+      )}
     </div>
   );
 }

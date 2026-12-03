@@ -37,3 +37,15 @@ export function textOf(message: Anthropic.Message) {
     .join("")
     .trim();
 }
+
+/** Whether Claude is configured for this request (an API key is set). */
+export const aiLive = () => !!cf().ANTHROPIC_API_KEY;
+
+/**
+ * Every AI feature falls back quietly so a mission never blocks, but a failure should still be
+ * visible to whoever runs the server: log the kind and status, never the prompt or the key.
+ */
+export function logClaudeError(where: string, e: unknown) {
+  if (e instanceof Anthropic.APIError) console.warn(`[claude] ${where} failed: ${e.status ?? "network"} ${e.name}: ${e.message.slice(0, 200)}`);
+  else console.warn(`[claude] ${where} failed: ${(e as Error)?.name ?? "error"}: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+}
