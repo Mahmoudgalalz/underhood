@@ -87,7 +87,7 @@ export function Ownership({ questions, answers, onChange, disabled }: { question
   );
 }
 
-function Order({ options, onChange }: { options: string[]; onChange: (o: string[]) => void }) {
+export function Order({ options, onChange }: { options: string[]; onChange: (o: string[]) => void }) {
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
     if (j < 0 || j >= options.length) return;

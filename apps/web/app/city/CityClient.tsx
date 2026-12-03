@@ -55,6 +55,9 @@ export function CityClient() {
               <Link href="/city/loop" className={buttonClass("secondary", "md")}>
                 Enter the district
               </Link>
+              <Link href="/drills" className={buttonClass("ghost", "md")}>
+                Order drills
+              </Link>
             </div>
           </div>
           {coach && (
