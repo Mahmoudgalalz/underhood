@@ -11,6 +11,8 @@ export interface Me {
     handle: string | null;
     email: string;
     image: string | null;
+    /** Generated avatar seed; null means the user id (lib/avatar.ts avatarSeedOf). */
+    avatarSeed: string | null;
     xp: number;
     rank: string;
     aiUsage: string | null;

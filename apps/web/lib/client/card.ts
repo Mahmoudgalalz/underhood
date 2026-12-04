@@ -6,6 +6,7 @@
  */
 import { tokens } from "@underhood/ui/tokens";
 import { badgeSvg, licenseSvg, tokenColor, type FrameKind } from "../badge-art";
+import { avatarSpec } from "../avatar";
 import type { BadgeGlyph } from "@underhood/content/schema";
 
 export interface CardSpec {
@@ -17,6 +18,8 @@ export interface CardSpec {
   title: string;
   body: string;
   handle: string;
+  /** The holder's generated avatar, drawn beside the handle. */
+  avatarSeed?: string;
   date: string;
   url: string;
   filename: string;
@@ -32,6 +35,23 @@ function svgImage(svg: string): Promise<HTMLImageElement> {
     img.onerror = reject;
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   });
+}
+
+/** The generated avatar (components/ui/Avatar.tsx) as a standalone SVG with token colors resolved. */
+function avatarSvg(seed: string, size: number): string {
+  const a = avatarSpec(seed);
+  const cells = a.cells
+    .map((v, i) => {
+      if (!v) return "";
+      const x = (i % 5) * 8.4;
+      const y = Math.floor(i / 5) * 8.4;
+      const fill = c(v === 1 ? a.main : a.accent);
+      if (a.shape === "round") return `<circle cx="${x + 4}" cy="${y + 4}" r="3.8" fill="${fill}"/>`;
+      if (a.shape === "diamond") return `<rect x="${x + 1.2}" y="${y + 1.2}" width="5.6" height="5.6" rx="1" fill="${fill}" transform="rotate(45 ${x + 4} ${y + 4})"/>`;
+      return `<rect x="${x + 0.4}" y="${y + 0.4}" width="7.6" height="7.6" rx="1.6" fill="${fill}"/>`;
+    })
+    .join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 60 60"><circle cx="30" cy="30" r="29.5" fill="${c("bg-raised")}" stroke="${c("border-strong")}"/><g transform="translate(9 9)">${cells}</g></svg>`;
 }
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
@@ -96,12 +116,15 @@ export async function drawCard(spec: CardSpec): Promise<Blob> {
   const top = 262 + titleLines.length * 66 + 8;
   wrap(ctx, spec.body, maxW, 3).forEach((l, i) => ctx.fillText(l, x, top + i * 36));
 
+  // Holder: avatar (when given), handle and date.
+  const tx = spec.avatarSeed ? x + 76 : x;
+  if (spec.avatarSeed) ctx.drawImage(await svgImage(avatarSvg(spec.avatarSeed, 60)), x, H - 146, 60, 60);
   ctx.fillStyle = c("text-primary");
   ctx.font = `500 24px ${fontStack("mono")}`;
-  ctx.fillText(`@${spec.handle}`, x, H - 118);
+  ctx.fillText(`@${spec.handle}`, tx, H - 118);
   ctx.fillStyle = c("text-subtle");
   ctx.font = `400 20px ${fontStack("mono")}`;
-  ctx.fillText(spec.date, x, H - 86);
+  ctx.fillText(spec.date, tx, H - 86);
 
   ctx.fillStyle = c("brand-amber");
   ctx.font = `600 30px ${fontStack("display")}`;

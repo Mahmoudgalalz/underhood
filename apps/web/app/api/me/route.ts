@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     db().select({ id: schema.userBadges.badgeId }).from(schema.userBadges).where(eq(schema.userBadges.userId, user.id)),
   ]);
   return json({
-    user: { id: user.id, handle: user.handle, email: user.email, image: user.image, xp: user.xp, rank: user.rank, aiUsage: user.aiUsage, settings: user.settings ?? {} },
+    user: { id: user.id, handle: user.handle, email: user.email, image: user.image, avatarSeed: user.avatarSeed, xp: user.xp, rank: user.rank, aiUsage: user.aiUsage, settings: user.settings ?? {} },
     nextRank: nextRank(user.xp),
     level: levelInfo(user.xp, user.rank),
     badges: badges.map((b) => b.id),
@@ -45,6 +45,12 @@ const LearningScore = z.object({ score: z.number().int().min(0).max(10), at: z.n
 const Patch = z.object({
   handle: z.string().max(20).optional(),
   aiUsage: z.enum(["daily", "sometimes", "rarely"]).optional(),
+  /** "Shuffle avatar" in Settings. Null goes back to the default (derived from the user id). */
+  avatarSeed: z
+    .string()
+    .regex(/^[a-z0-9]{1,16}$/i)
+    .nullable()
+    .optional(),
   settings: z
     .object({
       reducedMotion: z.boolean().optional(),
@@ -54,6 +60,7 @@ const Patch = z.object({
       screenReader: z.boolean().optional(),
       incidentEmail: z.boolean().optional(),
       onCallEmail: z.boolean().optional(),
+      leaderboardHidden: z.boolean().optional(),
       learningCheck: z.object({ pre: LearningScore.optional(), post: LearningScore.optional() }).optional(),
     })
     .optional(),
@@ -64,7 +71,7 @@ export async function PATCH(req: Request) {
   if (user instanceof Response) return user;
   const body = Patch.safeParse(await req.json().catch(() => null));
   if (!body.success) return error(400, "bad_request");
-  const { handle, aiUsage, settings } = body.data;
+  const { handle, aiUsage, avatarSeed, settings } = body.data;
   if (handle !== undefined) {
     const h = handle.toLowerCase();
     const problem = handleProblem(h);
@@ -77,6 +84,7 @@ export async function PATCH(req: Request) {
     .set({
       ...(handle !== undefined ? { handle: handle.toLowerCase() } : {}),
       ...(aiUsage ? { aiUsage } : {}),
+      ...(avatarSeed !== undefined ? { avatarSeed } : {}),
       ...(settings
         ? {
             settings: {
@@ -110,6 +118,7 @@ export async function DELETE(req: Request) {
     d.delete(schema.dailyResults).where(eq(schema.dailyResults.userId, user.id)),
     d.delete(schema.gauntletRuns).where(eq(schema.gauntletRuns.userId, user.id)),
     d.delete(schema.drillStats).where(eq(schema.drillStats.userId, user.id)),
+    d.delete(schema.xpEvents).where(eq(schema.xpEvents.userId, user.id)),
     d.delete(schema.reports).where(eq(schema.reports.userId, user.id)),
     d.delete(schema.districtWaitlist).where(eq(schema.districtWaitlist.email, user.email)),
     d.delete(schema.waitlist).where(eq(schema.waitlist.email, user.email)),

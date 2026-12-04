@@ -4,7 +4,9 @@ import Link from "next/link";
 import { LogOut, Settings, User } from "lucide-react";
 import { GATE_HINT, RANKS, type Rank } from "@underhood/game";
 import type { Me } from "@/lib/client/me";
+import { avatarSeedOf } from "@/lib/avatar";
 import { signOut } from "@/lib/client/auth";
+import { Avatar } from "../ui/Avatar";
 import { buttonClass } from "../ui/Button";
 import { RankChip, XPBar } from "../ui/Game";
 import { LicenseGlyph } from "../game/LicenseBadge";
@@ -14,20 +16,21 @@ import { Wordmark } from "./Wordmark";
 export function TopBar({ me }: { me: Me | null }) {
   const u = me?.user;
   return (
-    <header className="sticky top-0 z-[var(--uh-z-overlay)] flex h-14 items-center justify-between border-b border-border-default bg-bg-base/90 px-6 backdrop-blur">
+    <header className="sticky top-0 z-[var(--uh-z-nav)] flex h-14 items-center justify-between border-b border-border-default bg-bg-base/90 px-6 backdrop-blur">
       <Wordmark href={u ? "/city" : "/"} />
       {u ? (
         <div className="flex items-center gap-5">
-          <nav aria-label="Daily and timed modes" className="flex gap-4 text-small text-text-secondary max-md:hidden">
+          <nav aria-label="Modes" className="flex gap-4 text-small text-text-secondary max-md:hidden">
             <Link href="/daily" className="hover:text-text-primary">Daily Diff</Link>
             <Link href="/gauntlet" className="hover:text-text-primary">Gauntlet</Link>
+            <Link href="/leaderboard" className="hover:text-text-primary">Leaderboard</Link>
           </nav>
           <RankChip rank={me?.level?.rank ?? u.rank} />
           {me?.level ? <LevelReadout xp={u.xp} level={me.level} /> : <XpReadout xp={u.xp} next={me?.nextRank ?? null} rank={u.rank} />}
           <span className="flex items-center gap-1.5 text-small text-text-secondary" aria-label={`${me?.licenses?.length ?? 0} licenses`}>
             <LicenseGlyph /> {me?.licenses?.length ?? 0}
           </span>
-          <AvatarMenu handle={u.handle} image={u.image} />
+          <AvatarMenu handle={u.handle} seed={avatarSeedOf(u)} />
         </div>
       ) : me ? (
         <Link href="/signin" className={buttonClass("secondary", "sm")}>
@@ -60,7 +63,7 @@ function LevelReadout({ xp, level: l }: { xp: number; level: NonNullable<Me["lev
   );
 }
 
-function AvatarMenu({ handle, image }: { handle: string | null; image: string | null }) {
+function AvatarMenu({ handle, seed }: { handle: string | null; seed: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -85,7 +88,7 @@ function AvatarMenu({ handle, image }: { handle: string | null; image: string | 
         aria-label="Account menu"
         onClick={() => setOpen((o) => !o)}
       >
-        {image ? <img src={image} alt="" className="size-full object-cover" /> : <span className="font-mono text-small uppercase">{handle?.[0] ?? "?"}</span>}
+        <Avatar seed={seed} size={30} />
       </button>
       {open && (
         <div role="menu" className="absolute right-0 mt-2 w-48 rounded-md border border-border-default bg-bg-raised p-1 shadow-lg motion-safe:animate-[uh-in_150ms_var(--ease-ui)]">

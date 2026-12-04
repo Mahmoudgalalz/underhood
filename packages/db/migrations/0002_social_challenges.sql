@@ -58,4 +58,7 @@ CREATE TABLE `xp_events` (
 CREATE INDEX `xp_events_created_idx` ON `xp_events` (`created_at`);--> statement-breakpoint
 CREATE INDEX `xp_events_user_idx` ON `xp_events` (`user_id`,`created_at`);--> statement-breakpoint
 ALTER TABLE `user` ADD `avatar_seed` text;--> statement-breakpoint
-ALTER TABLE `user` ADD `role` text DEFAULT 'player' NOT NULL;
+ALTER TABLE `user` ADD `role` text DEFAULT 'player' NOT NULL;--> statement-breakpoint
+-- Backfill (hand-written): one ledger row per player with XP, so all-time totals and the ledger agree.
+INSERT INTO `xp_events` (`id`, `user_id`, `amount`, `source`, `ref_id`, `created_at`)
+	SELECT 'backfill-' || `id`, `id`, `xp`, 'other', 'backfill', `created_at` FROM `user` WHERE `xp` != 0;
