@@ -10,6 +10,7 @@ import { handleProblem } from "@/lib/handles";
 import { error, json } from "@/lib/http";
 import { getUser, requireUser } from "@/lib/session";
 import { purgeProfile } from "@/lib/profile";
+import { isAdmin } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export async function GET(req: Request) {
     progress: Object.fromEntries(best),
     incidents,
     merged,
+    isAdmin: isAdmin(user),
   });
 }
 
@@ -61,6 +63,7 @@ const Patch = z.object({
       incidentEmail: z.boolean().optional(),
       onCallEmail: z.boolean().optional(),
       leaderboardHidden: z.boolean().optional(),
+      challengeEmail: z.boolean().optional(),
       learningCheck: z.object({ pre: LearningScore.optional(), post: LearningScore.optional() }).optional(),
     })
     .optional(),
@@ -119,6 +122,8 @@ export async function DELETE(req: Request) {
     d.delete(schema.gauntletRuns).where(eq(schema.gauntletRuns.userId, user.id)),
     d.delete(schema.drillStats).where(eq(schema.drillStats.userId, user.id)),
     d.delete(schema.xpEvents).where(eq(schema.xpEvents.userId, user.id)),
+    d.delete(schema.challengeEntries).where(eq(schema.challengeEntries.userId, user.id)),
+    d.delete(schema.emailSends).where(eq(schema.emailSends.userId, user.id)),
     d.delete(schema.reports).where(eq(schema.reports.userId, user.id)),
     d.delete(schema.districtWaitlist).where(eq(schema.districtWaitlist.email, user.email)),
     d.delete(schema.waitlist).where(eq(schema.waitlist.email, user.email)),

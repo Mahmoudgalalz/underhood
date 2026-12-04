@@ -92,11 +92,18 @@ Every event also carries `$pathname`, `$current_url` (no query), `app_env` and `
 | `postmortem_written` | `score` | Incident |
 | `oncall_answered` | `correct`, `counted` | /oncall |
 | `learning_check_answered` | `when` (pre, post), `score` | City hub, district view |
+| `challenge_viewed` | `challenge` (slug, or `list` for /challenges), `kind?`, `phase?` (upcoming, live, ended) | /challenges, /challenges/[slug] |
+| `challenge_started` | `challenge`, `kind`, `attempt` (run number), `resumed` | Review challenge play page, on Start |
+| `challenge_submitted` | `challenge`, `kind`, `score`, `max`, `ms`, `over` (past the time limit, not counted) | Review challenge play page. Mission and speedrun challenges are scored from the mission's own events (`phase_completed`) |
 | `report_sent` | `page`, `has_attempt`, `signed_in` | Report a problem |
 | `data_exported` | | Settings |
 | `consent_set` | `analytics` (bool) | Consent banner, Settings |
 
 Helpers for the mission-screen events live next to `track` in `analytics.ts` (`missionAbandoned`, `phaseTimed`, `energySpent`, `hintUsed`, `reviewCorrect`, `learningCheckAnswered`, `reportSent`). Badge, certificate, Daily Diff, Gauntlet and drill events are defined with those features.
+
+## Admin dashboard (D1)
+
+`/admin` (admins only, docs/LAUNCH.md) reads the gameplay side straight from D1 with aggregate SQL (`apps/web/lib/admin-stats.ts`): signups and active players per day for 30 days, weekly and 30-day actives (attempts, Daily Diff, Gauntlet, exams and challenge entries count as activity), the mission funnel per district in city order with median best score, Echo calls today, incidents, Daily Diff and Gauntlet participation, weekly challenge participation, waitlists and reports. It needs no analytics consent, so its counts are higher than PostHog's for the same steps. Weekly challenge standings and entries are in `challenge_entries`.
 
 ## Dashboards to build in PostHog
 

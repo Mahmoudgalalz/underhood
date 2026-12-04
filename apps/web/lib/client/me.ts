@@ -27,6 +27,8 @@ export interface Me {
   progress?: Record<string, MissionProgress>;
   incidents?: { id: string; attemptId: string; missionId: string; firedAt: string | null }[];
   merged?: boolean;
+  /** Opens /admin (lib/admin.ts). */
+  isAdmin?: boolean;
 }
 
 let cache: Promise<Me> | null = null;

@@ -10,6 +10,7 @@ import { GuestReminder, IncidentBanner } from "@/components/city/Banners";
 import { DistrictWaitlist } from "@/components/city/DistrictWaitlist";
 import { LearningCheckCard } from "@/components/city/LearningCheck";
 import { SignInCard } from "@/components/auth/SignInCard";
+import { WeeklyChallengeCard } from "@/components/challenges/WeeklyChallengeCard";
 import { MISSION_TYPES } from "@/components/game/missionTypes";
 import { Modal } from "@/components/ui/Modal";
 import { buttonClass } from "@/components/ui/Button";
@@ -163,6 +164,7 @@ export function CityClient() {
               </Link>
             ))}
           </nav>
+          <WeeklyChallengeCard />
           <Link href="/leaderboard" className="group flex items-center gap-3 rounded-lg border border-border-default bg-bg-surface px-3 py-2.5 transition-colors duration-[var(--uh-duration-fast)] hover:border-border-strong hover:bg-bg-raised">
             <Trophy size={18} strokeWidth={1.5} className="text-text-secondary group-hover:text-brand-amber" aria-hidden />
             <span className="text-small font-semibold">Leaderboard</span>
