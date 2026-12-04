@@ -12,3 +12,6 @@ licenses:
   - { id: event-loop-order,     name: Event loop order,     district: loop, proofMission: m1-order-of-things }
   - { id: promise-combinators,  name: Promise combinators,  district: loop, proofMission: m3-all-or-nothing }
   - { id: bounded-concurrency,  name: Bounded concurrency,  district: loop, proofMission: m5-rush-hour }
+  # ---- The Core ----
+  - { id: references,           name: Shared references,    district: core, proofMission: c1-borrowed-board }
+  - { id: copies,               name: Shallow and deep copies, district: core, proofMission: c3-shallow-end }

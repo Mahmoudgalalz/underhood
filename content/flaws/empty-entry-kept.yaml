@@ -1,0 +1,11 @@
+id: empty-entry-kept
+category: memory-leak
+title: empty entries never removed
+explanation: >-
+  Stopping removes the listener but leaves the train's empty set in the map. Every train ever
+  watched keeps an entry, and a board that runs for weeks keeps all of them.
+incident: "The departure board's memory climbed a little every hour for three weeks, until the process was killed."
+mutation: { kind: remove, text: "if (set?.size === 0) watchers.delete(id);" }
+defaultDelayMissions: 2
+detectorTests:
+  - forgets a train once its last watcher leaves

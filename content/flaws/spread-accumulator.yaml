@@ -1,0 +1,11 @@
+id: spread-accumulator
+category: needless-copy
+title: spreads the whole result on every step
+explanation: >-
+  [...rows, row] copies every row built so far, on every step. The loop makes about n² / 2
+  copies in total, so a statement 10 times longer takes about 100 times as long.
+incident: "The year-end statement for the depot's account timed out. Monthly statements opened fine."
+mutation: { kind: replace, from: "rows.push(row);", to: "rows = [...rows, row];" }
+defaultDelayMissions: 1
+detectorTests:
+  - copies each entry a bounded number of times

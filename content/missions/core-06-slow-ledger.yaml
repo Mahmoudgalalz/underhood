@@ -1,0 +1,239 @@
+id: c6-slow-ledger
+district: core
+sortOrder: 6
+skills: [references, copies]
+type: assisted
+title: The Slow Ledger
+objective: >-
+  A statement lists entries oldest first with a running balance, and stays fast for a year of entries.
+spec:
+  context: >-
+    The bank's statement page lists an account's entries with a running balance. Entries arrive
+    from several systems, out of order, and busy accounts have tens of thousands of them. The
+    same entries array is shared with the rest of the page. Right now the statement is in
+    arrival order, so the balances jump around.
+  stages: [requirements, design, implementation, review]
+  requirements:
+    - id: R1
+      when: statement(entries) returns
+      then: there is one row per entry, oldest first (by `at`)
+    - id: R2
+      when: a row is read
+      then: its balance is its own amount plus the amounts of every earlier row
+    - id: R3
+      given: the caller passes its entries array
+      when: statement returns
+      then: that array is still in its original order
+    - id: R4
+      stage: design
+      given: an account with n entries
+      when: its statement is built
+      then: each entry is copied a fixed number of times, not once per row, so the work grows in step with n
+  constraints:
+    - 'statement(entries) keeps its signature.'
+    - 'No two entries share the same `at`.'
+  nonGoals:
+    - Currency and rounding.
+    - Paging the statement.
+hints:
+  - "Count how many entries one call copies, in total. What happens on each step of the loop?"
+  - "The balance of row i is the balance of row i - 1 plus one amount."
+echoWhy:
+  - "summing everything up to row i is the clearest way to say \"balance so far\"."
+  - "reduce returns a new array on each step, so nothing is mutated. no side effects."
+starterFiles:
+  ledger.ts: |
+    export type Entry = { id: string; at: number; amount: number };
+    export type Row = Entry & { balance: number };
+
+    // One row per entry, oldest first, each with the running balance
+    // up to and including it. Accounts have tens of thousands of
+    // entries. `entries` belongs to the caller: leave it as it is.
+    export function statement(entries: Entry[]): Row[] {
+      let balance = 0;
+      return entries.map((e) => {
+        balance += e.amount;
+        return { ...e, balance };
+      });
+    }
+solutionFiles:
+  ledger.ts: |
+    export type Entry = { id: string; at: number; amount: number };
+    export type Row = Entry & { balance: number };
+
+    export function statement(entries: Entry[]): Row[] {
+      const sorted = [...entries].sort((a, b) => a.at - b.at);
+      let balance = 0;
+      return sorted.map((e) => {
+        balance += e.amount;
+        return { ...e, balance };
+      });
+    }
+tests:
+  ledger.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { statement } from "./ledger";
+
+    // Arrival order, not time order.
+    const entries = () => [
+      { id: "rent", at: 3, amount: -900 },
+      { id: "salary", at: 1, amount: 2000 },
+      { id: "coffee", at: 4, amount: -4 },
+      { id: "refund", at: 2, amount: 30 },
+    ];
+
+    describe("statement", () => {
+      it("lists rows oldest first", () => {
+        expect(statement(entries()).map((r) => r.id)).toEqual(["salary", "refund", "rent", "coffee"]);
+      });
+
+      it("carries the running balance on each row", () => {
+        expect(statement(entries()).map((r) => r.balance)).toEqual([2000, 2030, 1130, 1126]);
+      });
+
+      it("returns no rows for no entries", () => {
+        expect(statement([])).toEqual([]);
+      });
+    });
+detectors:
+  ledger.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { statement } from "./ledger";
+
+    // Counts the array items copied by spread, for...of, slice and concat while `run` runs.
+    function itemsCopied(run: () => void): number {
+      const proto = Array.prototype as any;
+      const real = { iter: proto[Symbol.iterator], slice: proto.slice, concat: proto.concat };
+      let copied = 0;
+      proto[Symbol.iterator] = function (this: unknown[]) { copied += this.length; return real.iter.call(this); };
+      proto.slice = function (this: unknown[], ...args: unknown[]) { const out = real.slice.apply(this, args); copied += out.length; return out; };
+      proto.concat = function (this: unknown[], ...args: unknown[]) { const out = real.concat.apply(this, args); copied += out.length; return out; };
+      try {
+        run();
+      } finally {
+        proto[Symbol.iterator] = real.iter;
+        proto.slice = real.slice;
+        proto.concat = real.concat;
+      }
+      return copied;
+    }
+
+    describe("statement", () => {
+      it("leaves the entries it was given in their order", () => {
+        const mine = [
+          { id: "b", at: 2, amount: 5 },
+          { id: "a", at: 1, amount: 7 },
+        ];
+        statement(mine);
+        expect(mine.map((e) => e.id)).toEqual(["b", "a"]);
+      });
+
+      it("copies each entry a bounded number of times", () => {
+        const n = 2000;
+        const year = Array.from({ length: n }, (_, i) => ({ id: `e${i}`, at: n - i, amount: 1 }));
+        expect(itemsCopied(() => statement(year))).toBeLessThan(5 * n);
+      });
+    });
+briefRubric:
+  - { id: order,   label: "Rows oldest first",                        keywords: ["oldest", "time order", "sort", "chronolog", "by at", "timestamp"] }
+  - { id: balance, label: "A running balance on each row",            keywords: ["running", "balance", "cumulative", "so far", "sum"] }
+  - { id: caller,  label: "Leaves the caller's array alone",          keywords: ["caller", "in place", "not mutate", "don't mutate", "copy", "original order"] }
+  - { id: linear,  label: "Stays fast for tens of thousands of entries", keywords: ["linear", "o(n)", "one pass", "single pass", "fast", "quadratic", "n^2", "tens of thousands", "performance"] }
+patchVariants:
+  - id: c6-low
+    tier: low
+    flaws: [sort-in-place, prefix-recount]
+    flawLines: { ledger.ts: [5, 8] }
+    echoMessage: "done. sorted by time, and each row adds up everything before it, so every balance is exact. ship it?"
+    files:
+      ledger.ts: |
+        export type Entry = { id: string; at: number; amount: number };
+        export type Row = Entry & { balance: number };
+
+        export function statement(entries: Entry[]): Row[] {
+          entries.sort((a, b) => a.at - b.at);
+          return entries.map((e, i) => ({
+            ...e,
+            balance: entries.slice(0, i + 1).reduce((sum, x) => sum + x.amount, 0),
+          }));
+        }
+  - id: c6-mid
+    tier: mid
+    flaws: [spread-accumulator]
+    flawLines: { ledger.ts: [8] }
+    echoMessage: "done. sorts a copy, then an immutable reduce builds the rows with a running balance. ship it?"
+    files:
+      ledger.ts: |
+        export type Entry = { id: string; at: number; amount: number };
+        export type Row = Entry & { balance: number };
+
+        export function statement(entries: Entry[]): Row[] {
+          const sorted = [...entries].sort((a, b) => a.at - b.at);
+          return sorted.reduce<Row[]>((rows, e) => {
+            const balance = (rows.at(-1)?.balance ?? 0) + e.amount;
+            return [...rows, { ...e, balance }];
+          }, []);
+        }
+  - id: c6-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. one sorted copy, then one pass with a running total. the caller's array isn't touched."
+    files:
+      ledger.ts: |
+        export type Entry = { id: string; at: number; amount: number };
+        export type Row = Entry & { balance: number };
+
+        export function statement(entries: Entry[]): Row[] {
+          const sorted = [...entries].sort((a, b) => a.at - b.at);
+          let balance = 0;
+          return sorted.map((e) => {
+            balance += e.amount;
+            return { ...e, balance };
+          });
+        }
+ownershipQuestions:
+  - id: q-cost
+    skill: copies
+    kind: predict-order
+    prompt: "`entries` holds 10,000 entries. Order these from cheapest to most expensive."
+    code: |
+      entries.at(-1)
+      entries.slice()
+      entries.map((e) => JSON.parse(JSON.stringify(e)))
+      let rows = []; for (const e of entries) rows = [...rows, e];
+    options:
+      - "entries.at(-1)"
+      - "entries.slice()"
+      - "entries.map((e) => JSON.parse(JSON.stringify(e)))"
+      - "rows = [...rows, e] in a loop"
+    answer:
+      - "entries.at(-1)"
+      - "entries.slice()"
+      - "entries.map((e) => JSON.parse(JSON.stringify(e)))"
+      - "rows = [...rows, e] in a loop"
+  - id: q-sort
+    skill: references
+    kind: multiple-choice
+    prompt: "The low-tier patch calls `entries.sort(...)`. Who sees the new order?"
+    choices:
+      - "Nobody: sort returns a sorted copy"
+      - "Every part of the page that holds the same entries array"
+      - "Only statement(), because arguments are passed as copies"
+      - "Nobody until the page reloads"
+    answer: 1
+  - id: q-why
+    kind: explain
+    prompt: "Each step of the mid-tier reduce looks cheap. Why does the statement crawl for a year of entries?"
+    rubric:
+      - { id: whole-copy, label: "Each step copies every row built so far into a new array", keywords: ["copies", "whole array", "every step", "all previous", "each time", "every row so far", "new array"] }
+      - { id: quadratic,  label: "So the total work grows with the square of the entry count", keywords: ["quadratic", "n^2", "n²", "squared", "square", "o(n^2)", "o(n²)"] }
+  - id: q-fix
+    kind: multiple-choice
+    prompt: "Which builds rows oldest first, leaves `entries` alone and copies the entries only once?"
+    choices:
+      - "`entries.sort(byTime).map(withBalance)`"
+      - "`[...entries].sort(byTime).map(withBalance)`"
+      - "`entries.map((e, i) => sumOf(entries.slice(0, i + 1)))`"
+      - "`entries.reduce((rows, e) => [...rows, withBalance(e)], [])`"
+    answer: 1

@@ -1,0 +1,12 @@
+id: object-key-cache
+category: other
+title: a cache keyed by object identity
+explanation: >-
+  A Map compares object keys by identity, not by their fields. Every caller builds a new Route,
+  so every lookup misses: each request is priced again and leaves one more entry that nothing
+  will ever read.
+incident: "The fare cache shipped and the load on pricing didn't drop at all. The desk's memory grew all day instead."
+mutation: { kind: replace, from: "JSON.stringify([route.from, route.to])", to: "route" }
+defaultDelayMissions: 1
+detectorTests:
+  - prices a route once, even from a new object

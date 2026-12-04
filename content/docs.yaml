@@ -106,3 +106,67 @@ entries:
     group: api module
     signature: "api.getBalance(account: string): Promise<number>; api.setBalance(account: string, value: number): Promise<void>"
     summary: "Read and write an account balance. Each call is a separate round trip; nothing locks the account between them."
+  # ---- The Core: copies, references and memory ----
+  - id: spread-syntax
+    name: Spread syntax ({ ...obj }, [...arr])
+    group: Language
+    signature: "const copy = { ...obj, key: value }; const list = [...arr, item];"
+    summary: >-
+      Copies the own properties of an object, or the items of an array, into a new one. The copy
+      is shallow: nested objects and arrays are not copied, the new one refers to the same ones.
+      A property written after the spread overrides the copied one.
+    example: "const draft = { ...template, title: \"Tuesday\" }; // draft.tasks === template.tasks"
+  - id: object-assign
+    name: Object.assign(target, ...sources)
+    group: Language
+    signature: "Object.assign<T, U>(target: T, ...sources: U[]): T & U"
+    summary: >-
+      Copies the own properties of each source into target, left to right, and returns target.
+      It changes target. Shallow, like spread.
+    example: "const merged = Object.assign({}, defaults, overrides);"
+  - id: structured-clone
+    name: structuredClone(value)
+    group: Language
+    signature: "structuredClone<T>(value: T): T"
+    summary: >-
+      Returns a deep copy: nested objects, arrays, Maps, Sets and Dates are copied too, and
+      cycles are kept. Throws a DataCloneError if the value contains a function. Class instances
+      come back as plain objects, without their methods.
+    example: "const draft = structuredClone(template);"
+  - id: json-round-trip
+    name: JSON.parse(JSON.stringify(value))
+    group: Language
+    signature: "JSON.parse(JSON.stringify(value))"
+    summary: >-
+      A deep copy for plain JSON data only. Dates become strings, undefined values and functions
+      are dropped, Maps and Sets become {}, and a cycle throws. Serialising and parsing is far
+      slower than copying references.
+  - id: object-freeze
+    name: Object.freeze(obj)
+    group: Language
+    signature: "Object.freeze<T>(obj: T): Readonly<T>"
+    summary: >-
+      Stops properties of obj being added, removed or changed, and returns obj. Shallow: objects
+      nested inside it can still change.
+  - id: array-sort
+    name: Array.prototype.sort / toSorted
+    group: Language
+    signature: "sort(compare?): this; toSorted(compare?): T[]"
+    summary: >-
+      sort reorders the array it is called on and returns that same array. toSorted returns a
+      sorted copy and leaves the original alone.
+    example: "const ranked = [...roster].sort((a, b) => b.score - a.score);"
+  - id: map-keys
+    name: Map / Set keys
+    group: Language
+    signature: "new Map<K, V>(); new Set<T>()"
+    summary: >-
+      Keys are compared like ===: strings and numbers by value, objects by identity. Two objects
+      with the same fields are two different keys.
+  - id: weak-map
+    name: WeakMap
+    group: Language
+    signature: "new WeakMap<K extends object, V>()"
+    summary: >-
+      Like a Map whose keys must be objects and are held weakly: once nothing else refers to a
+      key, its entry can be garbage-collected. It has no size and can't be iterated.

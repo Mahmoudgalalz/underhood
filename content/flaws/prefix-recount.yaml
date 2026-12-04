@@ -1,0 +1,11 @@
+id: prefix-recount
+category: needless-copy
+title: copies and re-adds every earlier row
+explanation: >-
+  Each row slices all the entries before it and adds them up again. For n entries that is about
+  n² / 2 copies: 10,000 entries means 50 million, for a sum a running total gets in one pass.
+incident: "Statements for business accounts took 40 seconds to open. Personal accounts were fine."
+mutation: { kind: replace, from: "balance += e.amount;", to: "balance = sorted.slice(0, sorted.indexOf(e) + 1).reduce((s, x) => s + x.amount, 0);" }
+defaultDelayMissions: 1
+detectorTests:
+  - copies each entry a bounded number of times
