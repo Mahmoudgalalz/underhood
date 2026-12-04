@@ -1,0 +1,11 @@
+id: shared-nested-items
+category: shallow-copy
+title: copies the array but shares its items
+explanation: >-
+  A new array of the same objects still holds the same objects. Ticking a task on the draft
+  ticks it in the template, so the next shift starts with work marked done that nobody did.
+incident: "The morning crew's checklist arrived with the brake check already ticked. Nobody had checked the brakes."
+mutation: { kind: replace, from: "structuredClone(template)", to: "{ ...template, tasks: [...template.tasks] }" }
+defaultDelayMissions: 1
+detectorTests:
+  - keeps ticked tasks out of the template

@@ -1,0 +1,11 @@
+id: shared-cached-fare
+category: shared-mutation
+title: the cache hands out the object it stores
+explanation: >-
+  Every caller gets the same Fare object from the cache. When one caller changes it, for
+  example to apply a discount, every later caller for that route gets the changed fare.
+incident: "A student discount was applied once, at 08:00. Everyone on the north line paid half price until the evening."
+mutation: { kind: replace, from: "return { amount: amounts.get(key)!, currency: \"EUR\" };", to: "return fares.get(key)!;" }
+defaultDelayMissions: 1
+detectorTests:
+  - hands each caller its own fare

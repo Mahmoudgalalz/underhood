@@ -1,0 +1,165 @@
+id: c2-leaky-defaults
+district: core
+sortOrder: 2
+skills: [references]
+type: assisted
+title: Leaky Defaults
+objective: >-
+  Every job starts from the same defaults, whatever the jobs before it asked for.
+spec:
+  context: >-
+    The job runner gives each job its settings: the team's defaults, with the job's own overrides
+    on top. Jobs often change the settings object they get back while they run. Right now
+    overrides are ignored and every job runs with the defaults.
+  stages: [requirements, implementation, review, testing]
+  requirements:
+    - id: R1
+      when: settingsFor() is called with no overrides
+      then: it returns the default settings
+    - id: R2
+      given: a job passes overrides
+      when: settingsFor(overrides) is called
+      then: the overridden settings win and every other setting keeps its default
+    - id: R3
+      given: an earlier job passed overrides
+      when: the next job calls settingsFor()
+      then: it gets the defaults, unchanged
+    - id: R4
+      given: a job changes the settings object it got back
+      when: another job calls settingsFor()
+      then: that change doesn't reach it
+  constraints:
+    - 'DEFAULTS is shared by every job and must not change after the module loads.'
+    - 'settingsFor(overrides) keeps its signature.'
+  nonGoals:
+    - Validating override values.
+    - Nested settings. Every setting is a number or a boolean.
+hints:
+  - "Object.assign(target, ...sources) writes into target and returns it. Which object is the target here?"
+  - "A job may change what it gets back. If two jobs get the same object, what happens?"
+echoWhy:
+  - "Object.assign merges the overrides into the defaults in one call. no extra object."
+  - "with no overrides the defaults are the answer, so returning them directly saves a copy."
+starterFiles:
+  settings.ts: |
+    export const DEFAULTS = { timeoutMs: 5000, retries: 2, cache: true };
+    export type Settings = typeof DEFAULTS;
+
+    // Settings for one job: DEFAULTS, with the job's overrides on
+    // top. Jobs may change the object they get back.
+    export function settingsFor(overrides: Partial<Settings> = {}): Settings {
+      return DEFAULTS;
+    }
+solutionFiles:
+  settings.ts: |
+    export const DEFAULTS = { timeoutMs: 5000, retries: 2, cache: true };
+    export type Settings = typeof DEFAULTS;
+
+    export function settingsFor(overrides: Partial<Settings> = {}): Settings {
+      return { ...DEFAULTS, ...overrides };
+    }
+tests:
+  settings.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { settingsFor } from "./settings";
+
+    describe("settingsFor", () => {
+      it("returns the defaults when nothing is overridden", () => {
+        expect(settingsFor()).toEqual({ timeoutMs: 5000, retries: 2, cache: true });
+      });
+
+      it("applies the overrides of the job", () => {
+        expect(settingsFor({ retries: 5, cache: false })).toEqual({ timeoutMs: 5000, retries: 5, cache: false });
+      });
+    });
+detectors:
+  settings.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { DEFAULTS, settingsFor } from "./settings";
+
+    describe("settingsFor", () => {
+      it("does not let overrides from one job leak into the next", () => {
+        settingsFor({ retries: 9 });
+        expect(settingsFor()).toEqual({ timeoutMs: 5000, retries: 2, cache: true });
+      });
+
+      it("gives each job its own settings object", () => {
+        const first = settingsFor();
+        first.cache = false;
+        expect(settingsFor().cache).toBe(true);
+        expect(DEFAULTS.cache).toBe(true);
+      });
+    });
+briefRubric:
+  - { id: defaults-unchanged, label: "Never changes the shared defaults",  keywords: ["defaults", "never change", "unchanged", "not mutate", "don't mutate", "do not mutate", "read-only"] }
+  - { id: overrides-win,      label: "Overrides win over defaults",        keywords: ["override", "on top", "win", "replace", "precedence", "merge"] }
+  - { id: own-object,         label: "Each job gets its own object",       keywords: ["own object", "new object", "copy", "fresh", "separate object", "spread"] }
+  - { id: isolation,          label: "One job can't affect another",       keywords: ["leak", "next job", "other jobs", "affect", "isolat", "between calls", "later job"] }
+patchVariants:
+  - id: c2-low
+    tier: low
+    flaws: [mutated-defaults]
+    flawLines: { settings.ts: [5] }
+    echoMessage: "done. Object.assign merges the job's overrides into the defaults in one line. ship it?"
+    files:
+      settings.ts: |
+        export const DEFAULTS = { timeoutMs: 5000, retries: 2, cache: true };
+        export type Settings = typeof DEFAULTS;
+
+        export function settingsFor(overrides: Partial<Settings> = {}): Settings {
+          return Object.assign(DEFAULTS, overrides);
+        }
+  - id: c2-mid
+    tier: mid
+    flaws: [shared-default-object]
+    flawLines: { settings.ts: [5, 6] }
+    echoMessage: "done. overrides go on top of a copy of the defaults, and a job with no overrides skips the copy. ship it?"
+    files:
+      settings.ts: |
+        export const DEFAULTS = { timeoutMs: 5000, retries: 2, cache: true };
+        export type Settings = typeof DEFAULTS;
+
+        export function settingsFor(overrides: Partial<Settings> = {}): Settings {
+          // nothing to override: skip the copy
+          if (Object.keys(overrides).length === 0) return DEFAULTS;
+          return { ...DEFAULTS, ...overrides };
+        }
+  - id: c2-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. every job gets a fresh object: the defaults with its overrides spread on top."
+    files:
+      settings.ts: |
+        export const DEFAULTS = { timeoutMs: 5000, retries: 2, cache: true };
+        export type Settings = typeof DEFAULTS;
+
+        export function settingsFor(overrides: Partial<Settings> = {}): Settings {
+          return { ...DEFAULTS, ...overrides };
+        }
+ownershipQuestions:
+  - id: q-alias
+    skill: references
+    kind: multiple-choice
+    prompt: "With the mid-tier patch, a job runs `const s = settingsFor(); s.retries = 0;`. What does the next `settingsFor()` return for retries?"
+    choices:
+      - "2: every call builds a fresh object"
+      - "0: s is the shared DEFAULTS object"
+      - "undefined"
+      - "It throws, because DEFAULTS is a const"
+    answer: 1
+  - id: q-why
+    kind: explain
+    prompt: "`Object.assign(DEFAULTS, overrides)` returns the right settings for the job that called it. Why is it still wrong?"
+    rubric:
+      - { id: target, label: "Object.assign writes into its first argument", keywords: ["first argument", "target", "writes into", "modifies", "mutates", "changes defaults"] }
+      - { id: leaks,  label: "The change stays in DEFAULTS for every later job", keywords: ["every later", "next job", "leak", "stays", "shared", "later calls", "other jobs"] }
+  - id: q-fix
+    kind: multiple-choice
+    prompt: "Which line gives each job its own settings and leaves DEFAULTS alone?"
+    choices:
+      - "`return Object.assign(DEFAULTS, overrides);`"
+      - "`return Object.assign({}, DEFAULTS, overrides);`"
+      - "`return DEFAULTS;`"
+      - "`return Object.freeze(DEFAULTS);`"
+    answer: 1

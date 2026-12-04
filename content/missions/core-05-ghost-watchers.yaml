@@ -1,0 +1,351 @@
+id: c5-ghost-watchers
+district: core
+sortOrder: 5
+skills: [references]
+type: outage
+title: Ghost Watchers
+objective: >-
+  Panels stop hearing about a train when they stop watching it, and the board forgets trains nobody watches.
+spec:
+  context: >-
+    The station's departure board sends train updates to the panels on every platform. A panel
+    watches a train while it's on screen and stops watching when it leaves. Thousands of trains
+    come and go each day, and the board runs for weeks between restarts. Right now a panel that
+    stops watching keeps getting updates. Echo goes offline partway through this shift.
+  stages: [design, implementation, testing, operations]
+  requirements:
+    - id: R1
+      when: update(id, value) is called
+      then: every panel watching that train is called with the value
+    - id: R2
+      given: a panel called its stop function
+      when: the train updates
+      then: that panel is not called, and other panels watching the train still are
+    - id: R3
+      given: the last panel watching a train stops
+      when: trackedIds() is read
+      then: that train is no longer counted
+    - id: R4
+      given: no panel watches a train
+      when: the train updates
+      then: the board does not start tracking it
+  constraints:
+    - 'createBoard() and its watch, update and trackedIds methods keep their signatures.'
+    - 'Calling a stop function twice is harmless.'
+  nonGoals:
+    - Replaying the last value to a panel that starts watching late.
+    - The order in which panels watching the same train are called.
+hints:
+  - "trackedIds() should be back to 0 once every panel has stopped watching."
+  - "A get-or-create helper suits watch. Is it what update needs?"
+echoWhy:
+  - "one helper finds or creates a train's set, so watch and update share a single code path."
+  - "an empty set costs next to nothing, so there's no need to delete it."
+starterFiles:
+  board.ts: |
+    export type Listener = (value: string) => void;
+
+    // Panels watch trains by id and hear every update for them.
+    // watch() returns a function that stops watching. Trains come and
+    // go all day: the board must not keep ids nobody watches.
+    export function createBoard() {
+      const watchers = new Map<string, Set<Listener>>();
+      return {
+        watch(id: string, listener: Listener): () => void {
+          if (!watchers.has(id)) watchers.set(id, new Set());
+          watchers.get(id)!.add(listener);
+          return () => {};
+        },
+        update(id: string, value: string): void {
+          for (const listener of watchers.get(id) ?? []) listener(value);
+        },
+        // How many train ids the board holds (read by the memory graph).
+        trackedIds(): number {
+          return watchers.size;
+        },
+      };
+    }
+solutionFiles:
+  board.ts: |
+    export type Listener = (value: string) => void;
+
+    export function createBoard() {
+      const watchers = new Map<string, Set<Listener>>();
+      return {
+        watch(id: string, listener: Listener): () => void {
+          if (!watchers.has(id)) watchers.set(id, new Set());
+          watchers.get(id)!.add(listener);
+          return () => {
+            const set = watchers.get(id);
+            set?.delete(listener);
+            if (set?.size === 0) watchers.delete(id);
+          };
+        },
+        update(id: string, value: string): void {
+          for (const listener of watchers.get(id) ?? []) listener(value);
+        },
+        trackedIds(): number {
+          return watchers.size;
+        },
+      };
+    }
+tests:
+  board.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { createBoard } from "./board";
+
+    describe("departure board", () => {
+      it("tells every watching panel about an update", () => {
+        const board = createBoard();
+        const a = vi.fn(), b = vi.fn();
+        board.watch("ic-12", a);
+        board.watch("ic-12", b);
+        board.update("ic-12", "platform 4");
+        expect(a.mock.calls).toEqual([["platform 4"]]);
+        expect(b.mock.calls).toEqual([["platform 4"]]);
+      });
+
+      it("stops calling a panel once it stops watching", () => {
+        const board = createBoard();
+        const panel = vi.fn();
+        const stop = board.watch("ic-12", panel);
+        stop();
+        board.update("ic-12", "delayed");
+        expect(panel).toHaveBeenCalledTimes(0);
+      });
+
+      it("keeps calling the other panels on that train", () => {
+        const board = createBoard();
+        const leaving = vi.fn(), staying = vi.fn();
+        const stop = board.watch("ic-12", leaving);
+        board.watch("ic-12", staying);
+        stop();
+        board.update("ic-12", "boarding");
+        expect(staying).toHaveBeenCalledTimes(1);
+      });
+    });
+detectors:
+  board.checks.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { createBoard } from "./board";
+
+    describe("departure board", () => {
+      it("forgets a train once its last watcher leaves", () => {
+        const board = createBoard();
+        const stops = ["ic-12", "ic-14", "re-3"].map((id) => board.watch(id, vi.fn()));
+        stops.forEach((stop) => stop());
+        expect(board.trackedIds()).toBe(0);
+      });
+
+      it("does not start tracking a train nobody watches", () => {
+        const board = createBoard();
+        for (let i = 0; i < 50; i++) board.update(`freight-${i}`, "passing");
+        expect(board.trackedIds()).toBe(0);
+      });
+    });
+briefRubric:
+  - { id: unsubscribe, label: "Stopping removes the panel's listener",                keywords: ["stop", "unsubscribe", "remove", "unwatch", "no longer called", "delete the listener"] }
+  - { id: cleanup,     label: "Drops a train when its last watcher leaves",          keywords: ["last watcher", "empty", "delete", "clean up", "cleanup", "remove the id", "remove the entry"] }
+  - { id: no-ghost,    label: "Updates for unwatched trains don't create entries",  keywords: ["nobody watches", "unwatched", "don't create", "do not create", "no entry", "ignore"] }
+  - { id: bounded,     label: "Memory stays bounded while trains come and go",      keywords: ["memory", "leak", "grow", "bounded", "weeks", "size"] }
+patchVariants:
+  - id: c5-low
+    tier: low
+    flaws: [empty-entry-kept, update-creates-entry]
+    flawLines: { board.ts: [12, 15] }
+    echoMessage: "on it. one helper finds or makes a train's set of watchers, watch and update both use it, stop just— [signal lost]"
+    delivered:
+      board.ts: |
+        export type Listener = (value: string) => void;
+
+        export function createBoard() {
+          const watchers = new Map<string, Set<Listener>>();
+          const listenersOf = (id: string) => {
+            if (!watchers.has(id)) watchers.set(id, new Set());
+            return watchers.get(id)!;
+          };
+          return {
+            watch(id: string, listener: Listener): () => void {
+              listenersOf(id).add(listener);
+              // [echo went offline here]
+              return () => {};
+            },
+            update(id: string, value: string): void {
+              for (const listener of listenersOf(id)) listener(value);
+            },
+            trackedIds(): number {
+              return watchers.size;
+            },
+          };
+        }
+    files:
+      board.ts: |
+        export type Listener = (value: string) => void;
+
+        export function createBoard() {
+          const watchers = new Map<string, Set<Listener>>();
+          const listenersOf = (id: string) => {
+            if (!watchers.has(id)) watchers.set(id, new Set());
+            return watchers.get(id)!;
+          };
+          return {
+            watch(id: string, listener: Listener): () => void {
+              listenersOf(id).add(listener);
+              return () => listenersOf(id).delete(listener);
+            },
+            update(id: string, value: string): void {
+              for (const listener of listenersOf(id)) listener(value);
+            },
+            trackedIds(): number {
+              return watchers.size;
+            },
+          };
+        }
+  - id: c5-mid
+    tier: mid
+    flaws: [update-creates-entry]
+    flawLines: { board.ts: [19] }
+    echoMessage: "on it. stop deletes a train's set once it's empty, and update reuses the same helper to— [signal lost]"
+    delivered:
+      board.ts: |
+        export type Listener = (value: string) => void;
+
+        export function createBoard() {
+          const watchers = new Map<string, Set<Listener>>();
+          const listenersOf = (id: string) => {
+            if (!watchers.has(id)) watchers.set(id, new Set());
+            return watchers.get(id)!;
+          };
+          return {
+            watch(id: string, listener: Listener): () => void {
+              listenersOf(id).add(listener);
+              return () => {
+                const set = listenersOf(id);
+                // [echo went offline here]
+              };
+            },
+            update(id: string, value: string): void {
+              for (const listener of listenersOf(id)) listener(value);
+            },
+            trackedIds(): number {
+              return watchers.size;
+            },
+          };
+        }
+    files:
+      board.ts: |
+        export type Listener = (value: string) => void;
+
+        export function createBoard() {
+          const watchers = new Map<string, Set<Listener>>();
+          const listenersOf = (id: string) => {
+            if (!watchers.has(id)) watchers.set(id, new Set());
+            return watchers.get(id)!;
+          };
+          return {
+            watch(id: string, listener: Listener): () => void {
+              listenersOf(id).add(listener);
+              return () => {
+                const set = listenersOf(id);
+                set.delete(listener);
+                if (set.size === 0) watchers.delete(id);
+              };
+            },
+            update(id: string, value: string): void {
+              for (const listener of listenersOf(id)) listener(value);
+            },
+            trackedIds(): number {
+              return watchers.size;
+            },
+          };
+        }
+  - id: c5-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "on it. stop removes the panel and drops the train once nobody's left, and update only reads the map, so— [signal lost]"
+    delivered:
+      board.ts: |
+        export type Listener = (value: string) => void;
+
+        export function createBoard() {
+          const watchers = new Map<string, Set<Listener>>();
+          return {
+            watch(id: string, listener: Listener): () => void {
+              if (!watchers.has(id)) watchers.set(id, new Set());
+              watchers.get(id)!.add(listener);
+              return () => {
+                const set = watchers.get(id);
+                // [echo went offline here]
+              };
+            },
+            update(id: string, value: string): void {
+              for (const listener of watchers.get(id) ?? []) listener(value);
+            },
+            trackedIds(): number {
+              return watchers.size;
+            },
+          };
+        }
+    files:
+      board.ts: |
+        export type Listener = (value: string) => void;
+
+        export function createBoard() {
+          const watchers = new Map<string, Set<Listener>>();
+          return {
+            watch(id: string, listener: Listener): () => void {
+              if (!watchers.has(id)) watchers.set(id, new Set());
+              watchers.get(id)!.add(listener);
+              return () => {
+                const set = watchers.get(id);
+                set?.delete(listener);
+                if (set?.size === 0) watchers.delete(id);
+              };
+            },
+            update(id: string, value: string): void {
+              for (const listener of watchers.get(id) ?? []) listener(value);
+            },
+            trackedIds(): number {
+              return watchers.size;
+            },
+          };
+        }
+ownershipQuestions:
+  - id: q-weakmap
+    skill: references
+    kind: multiple-choice
+    prompt: "A cache maps each open Panel object to its rendered HTML. Panels are closed and thrown away all day. Which structure lets a closed panel's entry be garbage-collected with no cleanup code?"
+    choices:
+      - "`Map<Panel, string>`"
+      - "`WeakMap<Panel, string>`"
+      - "An array of `[panel, html]` pairs"
+      - "A plain object keyed by panel"
+    answer: 1
+  - id: q-grow
+    kind: explain
+    prompt: "Every test you can see passes with the low-tier patch. Why does the board's memory still grow for weeks?"
+    rubric:
+      - { id: entries,   label: "Train ids and their empty sets stay in the map after nobody watches them", keywords: ["empty", "never deleted", "stays", "remains", "not removed", "entry", "every train"] }
+      - { id: reachable, label: "The board lives for weeks, so everything its map holds stays reachable and is never collected", keywords: ["reachable", "garbage", "collect", "gc", "long-lived", "holds", "never freed"] }
+  - id: q-closure
+    kind: multiple-choice
+    prompt: "`function label(buffer) { return () => buffer.length + \" bytes\"; }` The returned function is kept in a long-lived list. What does it keep in memory?"
+    choices:
+      - "Only the number of bytes"
+      - "The whole buffer, because the closure refers to it"
+      - "Nothing: closures copy the values they use"
+      - "Only the first byte"
+    answer: 1
+  - id: q-runbook
+    kind: write
+    artifact: runbook
+    prompt: >-
+      Echo is offline and the board's memory graph climbs a little every hour. Write the runbook
+      entry the next on-call engineer follows.
+    scaffold: [Symptoms, Check, Mitigate, Escalate]
+    rubric:
+      - { id: symptoms, label: "How to recognise it (memory and trackedIds climb and never come down)", stage: operations, keywords: ["memory", "climb", "grows", "trackedids", "graph", "never drops", "symptom"] }
+      - { id: check,    label: "What to check first (entries for trains nobody watches, stop functions called)", stage: operations, keywords: ["unwatched", "stop", "unsubscribe", "empty", "entries", "heap", "snapshot", "check"] }
+      - { id: mitigate, label: "A way to buy time now (restart, roll back the patch)",                     stage: operations, keywords: ["restart", "roll back", "rollback", "revert", "redeploy", "mitigate"] }
+      - { id: escalate, label: "When and to whom to escalate",                                            stage: operations, keywords: ["escalate", "page", "owner", "team", "if it", "after"] }

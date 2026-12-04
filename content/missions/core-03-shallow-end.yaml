@@ -1,0 +1,209 @@
+id: c3-shallow-end
+district: core
+sortOrder: 3
+skills: [references]
+type: hunt
+title: The Shallow End
+license: copies
+objective: >-
+  Each shift starts from a fresh copy of the checklist template, and nothing the crew does reaches the template.
+spec:
+  context: >-
+    Every shift starts from the station's checklist template. The crew gives the day's draft a
+    title, ticks tasks off and adds tasks as they come up. Right now starting a shift renames
+    the template itself. Echo has already written a fix, and it's very sure about how copying works.
+  stages: [requirements, review, testing]
+  requirements:
+    - id: R1
+      when: startShift(template, title) returns
+      then: the draft has the new title and the template's tasks
+    - id: R2
+      when: startShift returns
+      then: the template still has its old title
+    - id: R3
+      given: the crew adds a task to the draft
+      when: the template is read
+      then: it has only its own tasks
+    - id: R4
+      given: the crew ticks a task on the draft
+      when: the template is read
+      then: the same task there is still not done
+  constraints:
+    - 'startShift(template, title) keeps its signature.'
+    - 'Templates are plain data: strings, booleans, arrays and objects.'
+  nonGoals:
+    - Saving drafts.
+    - Editing the template on purpose.
+hints:
+  - "Spread copies one level. What's one level down from the checklist? And one level below that?"
+  - "Check each claim in the docs: what does each kind of copy share with the original?"
+echoWhy:
+  - "spread makes a new object, so the draft and the template are separate now."
+  - "the tasks array is a new array, so ticking a task only touches the draft."
+starterFiles:
+  checklist.ts: |
+    export type Task = { label: string; done: boolean };
+    export type Checklist = { title: string; tasks: Task[] };
+
+    // A draft checklist for today's shift, started from a template.
+    // The crew ticks tasks off and adds new ones on the draft. The
+    // template must stay exactly as it was, for tomorrow.
+    export function startShift(template: Checklist, title: string): Checklist {
+      template.title = title;
+      return template;
+    }
+solutionFiles:
+  checklist.ts: |
+    export type Task = { label: string; done: boolean };
+    export type Checklist = { title: string; tasks: Task[] };
+
+    export function startShift(template: Checklist, title: string): Checklist {
+      const draft = structuredClone(template);
+      draft.title = title;
+      return draft;
+    }
+tests:
+  checklist.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { startShift } from "./checklist";
+
+    const template = () => ({
+      title: "Template",
+      tasks: [
+        { label: "Check brakes", done: false },
+        { label: "Sweep platform", done: false },
+      ],
+    });
+
+    describe("startShift", () => {
+      it("starts the draft with the tasks of the template", () => {
+        const draft = startShift(template(), "Tuesday");
+        expect(draft.tasks.map((t) => t.label)).toEqual(["Check brakes", "Sweep platform"]);
+      });
+
+      it("titles the draft without renaming the template", () => {
+        const t = template();
+        expect(startShift(t, "Tuesday").title).toBe("Tuesday");
+        expect(t.title).toBe("Template");
+      });
+    });
+detectors:
+  checklist.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { startShift } from "./checklist";
+
+    const template = () => ({
+      title: "Template",
+      tasks: [
+        { label: "Check brakes", done: false },
+        { label: "Sweep platform", done: false },
+      ],
+    });
+
+    describe("startShift", () => {
+      it("keeps tasks added to the draft out of the template", () => {
+        const t = template();
+        startShift(t, "Tuesday").tasks.push({ label: "Replace bulb", done: false });
+        expect(t.tasks.length).toBe(2);
+      });
+
+      it("keeps ticked tasks out of the template", () => {
+        const t = template();
+        startShift(t, "Tuesday").tasks[0]!.done = true;
+        expect(t.tasks[0]!.done).toBe(false);
+      });
+    });
+briefRubric:
+  - { id: untouched,   label: "Leaves the template exactly as it was",        keywords: ["template", "unchanged", "untouched", "not modify", "original", "as it was"] }
+  - { id: deep,        label: "Copies the nested tasks, not just the top level", keywords: ["deep", "nested", "each task", "structuredclone", "every level", "inner"] }
+  - { id: title,       label: "Gives the draft the new title",                keywords: ["title", "rename", "name the draft"] }
+  - { id: independent, label: "Edits to the draft never reach the template",  keywords: ["independent", "tick", "add a task", "draft", "separate", "own copy"] }
+patchVariants:
+  - id: c3-low
+    tier: low
+    flaws: [spread-shallow]
+    flawLines: { checklist.ts: [5, 6] }
+    echoMessage: "done. spread gives the draft its own copy of the whole checklist, then the new title goes on top. ship it?"
+    claims:
+      - { id: spread-deep, text: "Spread syntax ({ ...obj }) copies every level of an object, nested arrays included.", real: false }
+      - { id: override, text: "A property written after the spread wins, so { ...template, title } sets the new title.", real: true }
+    files:
+      checklist.ts: |
+        export type Task = { label: string; done: boolean };
+        export type Checklist = { title: string; tasks: Task[] };
+
+        export function startShift(template: Checklist, title: string): Checklist {
+          // spread copies the whole checklist, tasks included
+          return { ...template, title };
+        }
+  - id: c3-mid
+    tier: mid
+    flaws: [shared-nested-items]
+    flawLines: { checklist.ts: [5, 6] }
+    echoMessage: "done. the draft gets a new object and a new tasks array, so its tasks are its own. ship it?"
+    claims:
+      - { id: array-copy, text: "Copying an array with [...tasks] also copies each object inside it.", real: false }
+      - { id: spread-one, text: "Spread syntax copies one level: objects nested inside are shared with the original.", real: true }
+    files:
+      checklist.ts: |
+        export type Task = { label: string; done: boolean };
+        export type Checklist = { title: string; tasks: Task[] };
+
+        export function startShift(template: Checklist, title: string): Checklist {
+          // a new tasks array, so the draft's tasks are its own
+          return { ...template, title, tasks: [...template.tasks] };
+        }
+  - id: c3-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. structuredClone copies the template all the way down, then the draft gets its title."
+    claims:
+      - { id: clone-deep, text: "structuredClone(value) copies nested objects and arrays all the way down.", real: true }
+      - { id: clone-fn, text: "structuredClone throws if the value contains a function.", real: true }
+    files:
+      checklist.ts: |
+        export type Task = { label: string; done: boolean };
+        export type Checklist = { title: string; tasks: Task[] };
+
+        export function startShift(template: Checklist, title: string): Checklist {
+          const draft = structuredClone(template);
+          draft.title = title;
+          return draft;
+        }
+ownershipQuestions:
+  - id: q-push
+    skill: references
+    kind: multiple-choice
+    prompt: "With the low-tier patch, the crew adds a task to today's draft. What happens to the template?"
+    choices:
+      - "Nothing: the draft is a copy"
+      - "It gets the new task too: both point to the same tasks array"
+      - "It throws, because spread freezes the original"
+      - "Only the template's title changes"
+    answer: 1
+  - id: q-why
+    kind: explain
+    prompt: "The mid-tier patch copies the tasks array. Why does a task ticked on the draft still show as done in the template?"
+    rubric:
+      - { id: one-level, label: "Copying the array copies references to the same task objects", keywords: ["reference", "same object", "same task", "one level", "shallow", "points to"] }
+      - { id: fix,       label: "Each task has to be copied too, e.g. with structuredClone", keywords: ["structuredclone", "deep", "copy each", "map", "nested", "every level"] }
+  - id: q-json
+    kind: multiple-choice
+    prompt: "A template gains `createdAt: new Date()`. What is `createdAt` after `JSON.parse(JSON.stringify(template))`?"
+    choices:
+      - "A copy of the Date"
+      - "A string"
+      - "undefined"
+      - "It throws"
+    answer: 1
+  - id: q-review
+    kind: write
+    artifact: review-comment
+    prompt: >-
+      You're rejecting Echo's mid-tier patch. Write the review comment you'd leave on it, the
+      way you'd write it to a teammate.
+    rubric:
+      - { id: shared, label: "Says the task objects are still shared with the template",  stage: review, keywords: ["shared", "same task", "same object", "reference", "shallow", "one level"] }
+      - { id: repro,  label: "Shows how it goes wrong (tick a task on the draft)",          stage: review, keywords: ["tick", "done", "draft", "template", "reproduce", "for example", "e.g."] }
+      - { id: ask,    label: "Says what change would get it approved",                     stage: review, keywords: ["structuredclone", "deep copy", "copy each", "instead", "should", "please"] }
