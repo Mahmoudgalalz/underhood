@@ -3,19 +3,20 @@ import { setReportAttempt } from "@/lib/client/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { Check, FlaskConical, LogOut, RefreshCw, Rocket, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, FastForward, FlaskConical, LogOut, Play, RefreshCw, Rocket, ThumbsDown, ThumbsUp } from "lucide-react";
 import { BRIEF_FIELD_MAX, ENERGY, type Answer, type Brief, type PublicPatch, type PublicQuestion } from "@underhood/game";
 import type { Files, TestResult, TraceEvent } from "@underhood/sandbox";
 import type { FinishResult, MissionDriver, Phase, StartState } from "@/lib/client/driver";
 import { ApiError } from "@/lib/client/api";
 import { Button } from "../ui/Button";
 import { Cube } from "../ui/Cube";
-import { EchoCore, EchoSays } from "../ui/Echo";
-import { EnergyGauge, PhaseStepper } from "../ui/Game";
+import { EchoCore } from "../ui/Echo";
+import { EnergyGauge, PHASES, PhaseStepper } from "../ui/Game";
 import { Tabs } from "../ui/Tabs";
 import { useToast } from "../ui/Toast";
 import { cx } from "../ui/cx";
 import { DocsPanel } from "./DocsPanel";
+import { EchoDock, EchoPanel, type EchoLine, type EchoStatus } from "./EchoPanel";
 import { Drawer } from "./Drawer";
 import { TrustMeter } from "./TrustMeter";
 import { VerifyClaims, type ClaimCall } from "./VerifyClaims";
@@ -25,6 +26,8 @@ import { ReviewDiff, type FlaggedLine } from "./ReviewDiff";
 import { SpecView } from "./SpecView";
 import { Viewport } from "./Viewport";
 import { track } from "@/lib/client/analytics";
+import { api } from "@/lib/client/api";
+import { prefersReducedMotion, useMe } from "@/lib/client/me";
 
 const CodeEditor = dynamic(() => import("./CodeEditor").then((m) => m.CodeEditor), { ssr: false, loading: () => <Loading label="Loading the editor" /> });
 
@@ -62,7 +65,6 @@ describe("proof", () => {
 });
 `;
 };
-type EchoLine = { who: "echo" | "you"; text: string };
 
 function Loading({ label }: { label: string }) {
   return (
@@ -114,6 +116,14 @@ export function MissionScreen({
   const [files, setFiles] = useState<Files>({});
   const [activeFile, setActiveFile] = useState("");
   const [echoLog, setEchoLog] = useState<EchoLine[]>([]);
+  const [echoPending, setEchoPending] = useState(false);
+  const [aiStatus, setAiStatus] = useState<EchoStatus>("unknown");
+  const [readUpTo, setReadUpTo] = useState(0);
+  /** While Echo "writes" the patch: how many diff rows are on screen. */
+  const [typedRows, setTypedRows] = useState<number | undefined>();
+  const afterTyping = useRef<() => void>(() => {});
+  const { me } = useMe();
+  const echoSpeed = Math.min(3, Math.max(0.5, me?.user?.settings?.echoSpeed ?? 1));
 
   const [flagged, setFlagged] = useState<FlaggedLine[]>([]);
   const [verdict, setVerdict] = useState<"approve" | "reject" | null>(null);
@@ -169,6 +179,16 @@ export function MissionScreen({
     setReportAttempt(attemptId ?? null);
     return () => setReportAttempt(null);
   }, [attemptId]);
+  // Is Echo the live model or canned lines? Guests always play offline.
+  useEffect(() => {
+    if (driver.guest) return setAiStatus("offline");
+    api<{ ai?: "live" | "offline" }>("/api/health")
+      .then((h) => setAiStatus(h.ai === "live" ? "live" : "offline"))
+      .catch(() => setAiStatus("unknown"));
+  }, [driver.guest]);
+  useEffect(() => {
+    if (tab === "echo") setReadUpTo(echoLog.length);
+  }, [tab, echoLog.length]);
   const say = useCallback((text: string, who: EchoLine["who"] = "echo") => setEchoLog((l) => [...l, { who, text }]), []);
 
   // The order shown is a valid (if unchanged) answer to "predict the order".
@@ -237,7 +257,7 @@ export function MissionScreen({
     if (!manual) {
       setPhase("generate");
       say("on it. writing the patch…");
-      setTab("echo");
+      setTab("code");
     }
     try {
       const r = await driver.brief(sent);
@@ -252,42 +272,93 @@ export function MissionScreen({
         track("energy_spent", { mission: state.mission.id, action: "generate", amount: r.energyUsed - energyUsed });
         setEnergyUsed(r.energyUsed);
       }
-      if (r.patch) {
-        setPatch(r.patch);
-        setFiles(r.patch.files);
-        setActiveFile(Object.keys(r.patch.files)[0] ?? "");
-        say(r.patch.echoMessage);
-        if (state.mission.type === "outage") {
-          say("[echo is offline. finish what it started.]");
-          toast("Echo went offline mid-patch. Finish the job yourself.", "warning");
-        }
-      }
       setVerdict(null);
       setFlagged([]);
       setCategory("");
-      setPhase(r.phase ?? "review");
-      setTab("code");
+      const next = r.phase ?? "review";
+      if (r.patch) {
+        const p = r.patch;
+        const first = Object.keys(p.files)[0] ?? "";
+        setPatch(p);
+        setActiveFile(first);
+        const land = () => {
+          setTypedRows(undefined);
+          setFiles(p.files);
+          say(p.echoMessage);
+          if (state.mission.type === "outage") {
+            say("[echo is offline. finish what it started.]");
+            toast("Echo went offline mid-patch. Finish the job yourself.", "warning");
+          }
+          setPhase(next);
+        };
+        // Echo "types" the patch into the diff, so Generate is a step you watch, not a flash.
+        const rows = (starter[first] ?? "").split("\n").length + (p.files[first] ?? "").split("\n").length;
+        if (prefersReducedMotion()) land();
+        else {
+          let landed = false;
+          afterTyping.current = () => {
+            if (landed) return;
+            landed = true;
+            window.clearInterval(id);
+            land();
+          };
+          let n = 0;
+          setTypedRows(0);
+          const per = Math.max(1, Math.round(echoSpeed));
+          const id = window.setInterval(() => {
+            n = Math.min(rows, n + per);
+            setTypedRows(n);
+            if (n >= rows) {
+              window.clearInterval(id);
+              window.setTimeout(() => afterTyping.current(), 250);
+            }
+          }, 45);
+        }
+      } else setPhase(next);
     } catch (e) {
       setPhase("brief");
+      setTab("brief");
       fail(e);
     } finally {
       setBusy(false);
     }
   }
+  const skipTyping = () => afterTyping.current();
 
   // --- Echo actions ----------------------------------------------------------------------------
   async function askEcho(action: "why" | "hint", line?: number) {
     if (echoOffline || energy < ENERGY[action]) return;
     say(action === "hint" ? "give me a hint." : `why line ${line}?`, "you");
     setTab("echo");
+    setEchoPending(true);
     try {
       const r = await driver.echo(action, line, action === "why" ? flagged[flagged.length - 1]?.file : undefined);
       track("energy_spent", { mission: state?.mission.id, action, amount: r.energyUsed - energyUsed });
       if (action === "hint") track("hint_used", { mission: state?.mission.id });
       setEnergyUsed(r.energyUsed);
+      if (r.live !== undefined && action === "why") setAiStatus(r.live ? "live" : "offline");
       say(r.message);
     } catch (e) {
       say(errText(e));
+    } finally {
+      setEchoPending(false);
+    }
+  }
+  async function askFree(question: string) {
+    if (echoOffline || echoPending || energy < ENERGY.why) return;
+    const history = echoLog;
+    say(question, "you");
+    setEchoPending(true);
+    try {
+      const r = await driver.ask(question, history);
+      track("energy_spent", { mission: state?.mission.id, action: "ask", amount: r.energyUsed - energyUsed });
+      setEnergyUsed(r.energyUsed);
+      if (r.live !== undefined) setAiStatus(r.live ? "live" : "offline");
+      say(r.message);
+    } catch (e) {
+      say(errText(e));
+    } finally {
+      setEchoPending(false);
     }
   }
 
@@ -466,6 +537,43 @@ export function MissionScreen({
 
   // Manual shows "Code" and Outage "Finish" while the player writes, then "Deploy" once it runs.
   const stepper = phase === "deploy" && !deployed ? (manual ? "code" : type === "outage" ? "finish" : "deploy") : phase;
+  const phaseList = state.mission.phases ?? PHASES;
+  const stepIdx = Math.max(0, phaseList.findIndex((p) => p.id === stepper));
+  const guide =
+    phase === "brief"
+      ? manual
+        ? "Read the spec. Echo is locked for this one, so plan it for yourself, then start coding."
+        : rebriefs
+          ? "Echo's last patch didn't hold. Tell it what it got wrong, then send the brief again."
+          : "Tell Echo what done means. Fill in the brief, then send it. A vague brief gets vague code."
+      : phase === "generate"
+        ? "Echo is writing the patch. Watch what it changes: you're about to review it."
+        : phase === "verify"
+          ? "Echo cites the docs as fact. Check each claim against the Docs tab before you review."
+          : phase === "review"
+            ? verdict === "reject"
+              ? !flagged.length
+                ? "Click the line in the diff where it goes wrong."
+                : !category
+                  ? "Now name the kind of flaw, then submit your review."
+                  : "Ready. Submit your review."
+              : verdict === "approve"
+                ? "You're vouching for this patch. Submit when you're sure."
+                : "Read the diff. Approve it if it's right, or reject it and flag the line that's wrong."
+            : phase === "deploy"
+              ? deployed
+                ? "Running the acceptance tests in your browser…"
+                : manual
+                  ? "Write the code in the editor, then deploy. The tests run in your browser."
+                  : type === "outage"
+                    ? "Echo dropped mid-patch. Finish the code, then deploy."
+                    : verdict === "reject"
+                      ? "You rejected it, so it's yours. Fix it in the editor (or re-brief Echo), then deploy."
+                      : "Approved. Deploy it and watch it run."
+              : "Echo is offline. Show you understand what shipped.";
+  const lastEcho = [...echoLog].reverse().find((l) => l.who === "echo")?.text;
+  const unread = echoLog.slice(readUpTo).some((l) => l.who === "echo");
+
   primary.current =
     phase === "brief" ? () => briefReady && !busy && void submitBrief()
     : phase === "verify" ? () => canSubmitVerify && !busy && void submitVerify()
@@ -495,10 +603,27 @@ export function MissionScreen({
         {/* Viewport */}
         <section className="relative min-h-0 border-r border-border-default" aria-label="Simulation">
           <Viewport events={events} title={state.mission.title} running={running} />
+          {events.length === 0 && !running && (
+            <div className="pointer-events-none absolute inset-0 top-12 flex items-center justify-center p-8">
+              <div className="max-w-sm rounded-lg border border-border-default bg-bg-surface/90 p-5 text-center backdrop-blur-sm motion-safe:animate-[uh-in_300ms_var(--ease-ui)]">
+                <Play size={20} className="mx-auto mb-2 text-brand-amber" />
+                <p className="mb-1 font-display text-[15px] font-semibold">The city runs your code here</p>
+                <p className="text-small text-text-secondary">
+                  {phase === "deploy" ? "Hit Deploy: every request, await and failure plays out on these lanes." : "Nothing has shipped yet. When you deploy, the real run plays back here, step by step."}
+                </p>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Work panel */}
         <section className="flex min-h-0 flex-col bg-bg-base" aria-label="Work panel">
+          <div className="flex items-start gap-3 border-b border-border-default bg-bg-surface px-4 py-2.5" role="status" aria-live="polite">
+            <span className="mt-0.5 shrink-0 rounded-sm bg-brand-amber/15 px-1.5 py-0.5 font-mono text-[11px] tracking-[0.08em] text-brand-amber uppercase">
+              Step {stepIdx + 1}/{phaseList.length}
+            </span>
+            <p className="text-small text-text-primary">{guide}</p>
+          </div>
           {phase === "own" ? (
             <div className="flex-1 overflow-auto p-6">
               <div className="mb-5 flex items-center gap-3 opacity-80 motion-safe:animate-[uh-in_300ms_var(--ease-ui)]">
@@ -524,7 +649,7 @@ export function MissionScreen({
                 tabs={[
                   { id: "brief", label: "Brief" },
                   { id: "code", label: "Code", badge: phase === "review" ? <span className="size-1.5 rounded-full bg-brand-amber" aria-label="patch ready" /> : null },
-                  { id: "echo", label: "Echo", disabled: manual },
+                  { id: "echo", label: "Echo", disabled: manual, badge: unread && tab !== "echo" ? <span className="size-1.5 rounded-full bg-echo-violet" aria-label="new message from Echo" /> : null },
                   ...(hunt ? [{ id: "docs" as const, label: "Docs" }] : []),
                 ]}
               />
@@ -607,11 +732,38 @@ export function MissionScreen({
                         ))}
                       </div>
                     )}
-                    {(phase === "review" || phase === "verify") && patch ? (
+                    {briefInfo && (phase === "review" || phase === "verify") && (
+                      <div className="flex items-center gap-4 border-b border-border-default bg-bg-surface px-4 py-2 text-small motion-safe:animate-[uh-in_300ms_var(--ease-ui)]">
+                        <span>
+                          Brief <span className="font-mono font-semibold text-brand-amber">{briefInfo.score}</span>
+                          <span className="text-text-subtle">/100</span>
+                        </span>
+                        <span className="text-text-secondary">
+                          covered <span className="font-mono text-text-primary">{briefInfo.coveredCount}</span> of {briefInfo.rubricSize}
+                        </span>
+                        {briefInfo.feedback && <span className="min-w-0 flex-1 truncate text-text-secondary" title={briefInfo.feedback}>{briefInfo.feedback}</span>}
+                        <button type="button" className="ml-auto shrink-0 text-text-subtle underline underline-offset-2 hover:text-text-primary" onClick={() => setTab("brief")}>
+                          See brief
+                        </button>
+                      </div>
+                    )}
+                    {phase === "generate" && patch && typedRows !== undefined ? (
+                      <div className="relative min-h-0 flex-1 overflow-auto">
+                        <ReviewDiff before={starter[activeFile] ?? ""} after={patch.files[activeFile] ?? ""} file={activeFile} flagged={[]} typed={typedRows} disabled />
+                        <Button variant="secondary" size="sm" className="absolute right-3 bottom-3" onClick={skipTyping}>
+                          <FastForward size={14} /> Skip
+                        </Button>
+                      </div>
+                    ) : phase === "generate" ? (
+                      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center">
+                        <EchoCore state="thinking" size={48} />
+                        <p className="font-mono text-code text-text-secondary">echo is reading your brief…</p>
+                      </div>
+                    ) : (phase === "review" || phase === "verify") && patch ? (
                       <div className="min-h-0 flex-1 overflow-auto">
                         <ReviewDiff before={starter[activeFile] ?? ""} after={patch.files[activeFile] ?? ""} file={activeFile} flagged={flagged} onToggle={phase === "review" ? toggleFlag : undefined} disabled={busy} />
                       </div>
-                    ) : phase === "brief" || phase === "generate" ? (
+                    ) : phase === "brief" ? (
                       <div className="min-h-0 flex-1">
                         <CodeEditor path={activeFile} value={files[activeFile] ?? ""} readOnly />
                       </div>
@@ -675,7 +827,13 @@ export function MissionScreen({
                         )}
                         <div className="flex items-center justify-between">
                           <span className="text-small text-text-subtle">
-                            {verdict === "reject" ? (flagged.length ? `${flagged.length} line${flagged.length > 1 ? "s" : ""} flagged` : "Select a line in the diff to flag it.") : "No feedback until it ships. That's the job."}
+                            {verdict === "reject"
+                              ? flagged.length
+                                ? `${flagged.length} line${flagged.length > 1 ? "s" : ""} flagged${category ? "" : " · pick a flaw type"}`
+                                : "Click a line in the diff to flag it."
+                              : verdict === "approve"
+                                ? "No feedback until it ships. That's the job."
+                                : "Pick Approve or Reject first."}
                           </span>
                           <Button size="sm" disabled={!canSubmitReview || busy} onClick={() => void submitReview()}>
                             Submit review
@@ -722,31 +880,22 @@ export function MissionScreen({
                 {tab === "docs" && <DocsPanel />}
 
                 {tab === "echo" && (
-                  <div className="flex h-full flex-col">
-                    <ol className="flex-1 space-y-3 overflow-auto p-6" aria-live="polite">
-                      {echoLog.map((l, i) =>
-                        l.who === "echo" ? (
-                          <li key={i}>
-                            <EchoSays state={phase === "generate" && i === echoLog.length - 1 ? "thinking" : "confident"}>{l.text}</EchoSays>
-                          </li>
-                        ) : (
-                          <li key={i} className="ml-auto max-w-[80%] rounded-lg bg-bg-raised px-4 py-2 text-small">
-                            {l.text}
-                          </li>
-                        ),
-                      )}
-                    </ol>
-                    {!echoOffline && (phase === "review" || phase === "deploy") && state.mission.hintCount > 0 && (
-                      <div className="flex items-center justify-between border-t border-border-default p-4">
-                        <span className="text-small text-text-subtle">Echo knows more than it says. It costs energy to ask.</span>
-                        <Button variant="echo" size="sm" disabled={energy < ENERGY.hint} onClick={() => void askEcho("hint")}>
-                          Hint · {ENERGY.hint}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                  <EchoPanel
+                    log={echoLog}
+                    phase={phase}
+                    status={aiStatus}
+                    offline={echoOffline}
+                    pending={echoPending}
+                    energy={energy}
+                    hintCount={state.mission.hintCount}
+                    flaggedLine={flagged[flagged.length - 1]?.line}
+                    speed={echoSpeed}
+                    onAsk={(q) => void askFree(q)}
+                    onHint={() => void askEcho("hint")}
+                  />
                 )}
               </div>
+              {tab !== "echo" && !manual && <EchoDock last={lastEcho} unread={unread} offline={echoOffline} onOpen={() => setTab("echo")} />}
             </>
           )}
         </section>

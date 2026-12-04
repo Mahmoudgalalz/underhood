@@ -4,7 +4,7 @@ import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { schema } from "@underhood/db";
 import { keywordGrade, type Grader, type GradeResult } from "@underhood/game";
-import { claude, MODEL } from "./claude";
+import { claude, logClaudeError, MODEL } from "./claude";
 import { db } from "./env";
 import type { SessionUser } from "./session";
 
@@ -79,11 +79,15 @@ export function aiGrader(budget: AiBudget): Grader {
         messages: [{ role: "user", content }],
       });
       const out = res.parsed_output;
-      if (res.stop_reason !== "end_turn" || !out) return kw;
+      if (res.stop_reason !== "end_turn" || !out) {
+        console.warn(`[claude] grade: stop_reason ${res.stop_reason}${out ? "" : ", no parsed output"}`);
+        return kw;
+      }
       const ids = new Set(rubric.map((r) => r.id));
       const items = out.items.filter((i) => ids.has(i.id));
       return { covered: [...new Set(items.filter((i) => i.covered).map((i) => i.id))], items, feedback: out.feedback || undefined, source: "llm" };
-    } catch {
+    } catch (e) {
+      logClaudeError("grade", e);
       return kw;
     }
   };

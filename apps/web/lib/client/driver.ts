@@ -1,4 +1,5 @@
 "use client";
+import { cannedAsk } from "../echo-lines";
 import type { Files, TestResult } from "@underhood/sandbox";
 import {
   ENERGY,
@@ -81,12 +82,17 @@ export interface DeployInput {
   eventCapHit?: boolean;
 }
 
+/** Echo's reply; `live` is false when it came from canned lines (offline, guest, or an AI error). */
+export type EchoAnswer = { message: string; energyUsed: number; live?: boolean };
+
 /** How the Mission screen talks to "the server". Remote for players, Local for the guest intro. */
 export interface MissionDriver {
   readonly guest: boolean;
   start(): Promise<StartState>;
   brief(b: Brief): Promise<BriefResult>;
-  echo(action: "why" | "hint", line?: number, file?: string): Promise<{ message: string; energyUsed: number }>;
+  echo(action: "why" | "hint", line?: number, file?: string): Promise<EchoAnswer>;
+  /** A free-form question to Echo (costs the same as "why"). */
+  ask(question: string, history: { who: "echo" | "you"; text: string }[]): Promise<EchoAnswer>;
   verify(claims: { id: string; real: boolean }[]): Promise<void>;
   review(r: ReviewInput): Promise<void>;
   rebrief(): Promise<{ brief: Brief | null }>;
@@ -110,7 +116,10 @@ export class RemoteDriver implements MissionDriver {
     return api<BriefResult>(`/api/attempts/${this.id}/brief`, { json: b });
   }
   echo(action: "why" | "hint", line?: number, file?: string) {
-    return api<{ message: string; energyUsed: number }>(`/api/attempts/${this.id}/echo`, { json: { action, line, file } });
+    return api<EchoAnswer>(`/api/attempts/${this.id}/echo`, { json: { action, line, file } });
+  }
+  ask(question: string, history: { who: "echo" | "you"; text: string }[]) {
+    return api<EchoAnswer>(`/api/attempts/${this.id}/echo`, { json: { action: "ask", question, history: history.slice(-8).map((t) => ({ who: t.who, text: t.text.slice(0, 500) })) } });
   }
   async verify(claims: { id: string; real: boolean }[]) {
     await api(`/api/attempts/${this.id}/verify`, { json: { claims } });
@@ -208,7 +217,14 @@ export class LocalDriver implements MissionDriver {
       action === "hint"
         ? (m.hints[Math.min(Math.floor((used - (this.snap.variantId ? ENERGY.generate : 0)) / ENERGY.hint), m.hints.length - 1)] ?? "no hints left.")
         : (m.echoWhy[(line ?? 0) % Math.max(1, m.echoWhy.length)] ?? "that line's correct. trust me.");
-    return { message, energyUsed: this.snap.energyUsed };
+    return { message, energyUsed: this.snap.energyUsed, live: false };
+  }
+  async ask(question: string, history: { who: "echo" | "you"; text: string }[]) {
+    if (this.snap.energyUsed + ENERGY.why > ENERGY.start) throw new Error("echo is out of energy.");
+    this.snap.energyUsed += ENERGY.why;
+    await this.save();
+    // Guests play offline: Echo answers from its canned lines.
+    return { message: cannedAsk(this.mission, this.snap.phase, question, history.length), energyUsed: this.snap.energyUsed, live: false };
   }
   async verify() {
     // The intro is an Assisted mission: there are no claims to verify.

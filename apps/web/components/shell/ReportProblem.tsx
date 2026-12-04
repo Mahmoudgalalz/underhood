@@ -26,7 +26,9 @@ async function attemptFor(path: string): Promise<string | undefined> {
 }
 
 /**
- * "Report a problem": a small fixed button on every screen but the landing page. Sends the text,
+ * "Report a problem": a small fixed button on every screen but the landing page: bottom-right
+ * (toasts stack above it, the consent bar below it), or a slim right-edge tab on game screens,
+ * so it never sits on the Next dev indicator or the staging badge bottom-left. Sends the text,
  * the current path and, on a mission, the attempt id. Guests are checked with Turnstile only if
  * the server asks (signed-in players never load it).
  */
@@ -38,7 +40,6 @@ export function ReportProblem() {
   const [msg, setMsg] = useState("");
   if (HIDDEN.has(path)) return null;
   const small = compact(path);
-  const staging = process.env.NEXT_PUBLIC_APP_ENV === "staging";
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -75,13 +76,20 @@ export function ReportProblem() {
         aria-label="Report a problem"
         title="Report a problem"
         className={cx(
-          "fixed bottom-3 z-[var(--uh-z-toast)] flex h-8 items-center gap-1.5 rounded-md border border-border-default bg-bg-raised/90 text-small text-text-secondary backdrop-blur hover:border-border-strong hover:text-text-primary",
-          staging ? "left-24" : "left-3",
-          small ? "w-8 justify-center" : "px-2.5",
+          "fixed z-[var(--uh-z-toast)] flex items-center border border-border-default bg-bg-raised/90 text-small text-text-secondary backdrop-blur hover:border-border-strong hover:text-text-primary",
+          // Game screens: a slim tab on the right edge, level with the (mostly empty) tab row, clear of every action button.
+          small
+            ? "right-0 top-[114px] h-9 w-7 justify-center rounded-l-md border-r-0"
+            : "group right-4 bottom-[calc(var(--uh-dock)+16px)] h-8 rounded-md px-2 transition-colors duration-[var(--uh-duration-fast)]",
         )}
       >
         <MessageSquareWarning size={16} aria-hidden />
-        {!small && <span>Report a problem</span>}
+        {/* The label slides out on hover or focus, so at rest the button stays a small square in the margin. */}
+        {!small && (
+          <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity,margin] duration-[var(--uh-duration-panel)] ease-[var(--ease-ui)] group-hover:ml-1.5 group-hover:max-w-[140px] group-hover:opacity-100 group-focus-visible:ml-1.5 group-focus-visible:max-w-[140px] group-focus-visible:opacity-100">
+            Report a problem
+          </span>
+        )}
       </button>
       <Modal open={open} onClose={close} label="Report a problem">
         <form onSubmit={send} className="w-[min(480px,calc(100vw-32px))] space-y-4 rounded-lg border border-border-default bg-bg-raised p-6">
