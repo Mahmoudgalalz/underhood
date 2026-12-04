@@ -73,6 +73,14 @@ export const CATEGORY_LABEL: Record<FlawCategory, string> = {
   "unhandled-rejection": "unhandled rejection",
   "off-by-one": "off-by-one",
   "wrong-api": "wrong API",
+  "shared-mutation": "shared mutation",
+  "shallow-copy": "shallow copy",
+  "memory-leak": "memory leak",
+  "needless-copy": "needless copy",
+  "status-handling": "status handling",
+  "unsafe-retry": "unsafe retry",
+  "missing-timeout": "missing timeout",
+  "stale-cache": "stale cache",
   other: "other",
 };
 

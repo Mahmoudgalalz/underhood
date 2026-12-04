@@ -1,4 +1,5 @@
 "use client";
+import { CATEGORY_LABEL } from "../game/categories";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { diffLines, type Part, type PublicQuestion } from "@underhood/game";
@@ -11,14 +12,7 @@ import { cx } from "../ui/cx";
 const LABEL: Record<Part, string> = { brief: "Brief", verify: "Verify", review: "Review", finish: "Finish", deploy: "Deploy", ownership: "Ownership" };
 const ORDER: Part[] = ["brief", "verify", "review", "finish", "deploy", "ownership"];
 const LEGACY = { brief: 20, review: 35, deploy: 15, ownership: 30 } as const;
-const catLabel: Record<string, string> = {
-  "race-condition": "Race condition",
-  "missing-await": "Missing await",
-  "unhandled-rejection": "Unhandled rejection",
-  "off-by-one": "Off-by-one",
-  "wrong-api": "Wrong API",
-  other: "Other",
-};
+const catLabel = CATEGORY_LABEL;
 
 function useCountUp(target: number, start: boolean, ms = 400) {
   const [v, setV] = useState(0);

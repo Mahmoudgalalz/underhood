@@ -12,6 +12,8 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { Cube } from "@/components/ui/Cube";
 import { cx } from "@/components/ui/cx";
 import { track } from "@/lib/client/analytics";
+import { missions } from "@underhood/content";
+import { categoryLabel as catLabel } from "@/components/game/categories";
 
 type Files = Record<string, string>;
 interface Suspect {
@@ -45,15 +47,12 @@ interface TraceResult {
   missionTitle?: string;
 }
 
-const CATEGORIES = [
-  { id: "race-condition", label: "Race condition" },
-  { id: "missing-await", label: "Missing await" },
-  { id: "unhandled-rejection", label: "Unhandled rejection" },
-  { id: "off-by-one", label: "Off-by-one" },
-  { id: "wrong-api", label: "Wrong API" },
-  { id: "other", label: "Other" },
-];
-const catLabel = (id: string) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
+const FALLBACK = ["race-condition", "missing-await", "unhandled-rejection", "off-by-one", "wrong-api", "other"];
+/** Every flaw type the suspects' missions offer (not just the culprit's, which would give it away). */
+const categoriesFor = (ids: string[] = []) => {
+  const c = [...new Set(missions.filter((m) => ids.includes(m.id)).flatMap((m) => m.categories))];
+  return c.length ? [...c.filter((x) => x !== "other"), ...(c.includes("other") ? ["other"] : [])] : FALLBACK;
+};
 const when = (d: string | null) => (d ? new Date(d).toLocaleString("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 
 /** Incident trace: pick the past patch that caused it, then name the flaw. */
@@ -166,15 +165,15 @@ export function IncidentClient({ id }: { id: string }) {
               <section aria-label="Flaw category" className="space-y-4">
                 <h2 className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">what kind of flaw?</h2>
                 <div className="flex flex-wrap gap-2" role="radiogroup">
-                  {CATEGORIES.map((c) => (
+                  {categoriesFor(view?.suspects.map((x) => x.missionId)).map((c) => (
                     <button
-                      key={c.id}
+                      key={c}
                       role="radio"
-                      aria-checked={category === c.id}
-                      onClick={() => setCategory(c.id)}
-                      className={cx("rounded-full border px-3 py-1.5 text-small", category === c.id ? "border-status-incident text-status-incident" : "border-border-default text-text-secondary hover:text-text-primary")}
+                      aria-checked={category === c}
+                      onClick={() => setCategory(c)}
+                      className={cx("rounded-full border px-3 py-1.5 text-small", category === c ? "border-status-incident text-status-incident" : "border-border-default text-text-secondary hover:text-text-primary")}
                     >
-                      {c.label}
+                      {catLabel(c)}
                     </button>
                   ))}
                 </div>

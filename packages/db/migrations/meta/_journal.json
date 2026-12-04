@@ -15,6 +15,13 @@
       "when": 1796314927629,
       "tag": "0001_progression",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796405699675,
+      "tag": "0002_social_challenges",
+      "breakpoints": true
     }
   ]
 }

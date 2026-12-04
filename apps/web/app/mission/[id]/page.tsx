@@ -19,11 +19,12 @@ export default async function MissionPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const m = missions.find((x) => x.id === id);
   if (!m) notFound();
-  const next = missions.find((x) => x.district === m.district && x.sortOrder === m.sortOrder + 1);
+  // Next in city order: the rest of this district, then the next district's first mission.
+  const next = missions.find((x) => x.order === m.order + 1);
   const district = districts.find((d) => d.id === m.district)?.name ?? "The Loop";
   return (
     <DesktopGate>
-      <MissionClient id={m.id} district={district} nextHref={next ? `/mission/${next.id}` : "/city/loop"} />
+      <MissionClient id={m.id} district={district} nextHref={next ? `/mission/${next.id}` : `/city/${m.district}`} exitHref={`/city/${m.district}`} />
     </DesktopGate>
   );
 }

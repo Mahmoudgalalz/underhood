@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { evaluateBadges, longestDailyStreak, rankGates, type BadgeState } from "../lib/badge-rules";
 import { missionContent } from "@underhood/content/server";
 
-const loop = missionContent.filter((m) => m.district === "loop");
+// The Loop, plus the first shift (now the start of The Core), which the badges count from.
+const loop = missionContent.filter((m) => m.district === "loop" || m.sortOrder === 0);
 let at = 1;
 const att = (missionId: string, o: Partial<BadgeState["attempts"][number]> = {}): BadgeState["attempts"][number] => ({
   id: `a${at}`, missionId, status: "mastered", verdict: null, variantId: null, rejectCategory: null, briefScore: 80, energyUsed: 30, breakdown: null, verify: null, source: "api", completedAt: at++ * 1000, ...o,
@@ -35,7 +36,7 @@ assert.equal(r.rank, "builder");
 // A flawed approval rules out Zero Incidents; energy rules out Lean Ops
 const s2 = base();
 s2.attempts = s.attempts.map((a) => ({ ...a, energyUsed: 80 }));
-const m2 = loop.find((m) => m.patchVariants.some((v) => v.flaws.length))!;
+const m2 = loop.find((m) => m.district === "loop" && m.patchVariants.some((v) => v.flaws.length))!;
 s2.attempts.push(att(m2.id, { status: "failed", variantId: m2.patchVariants.find((v) => v.flaws.length)!.id, verdict: "approve" }));
 const ids2 = evaluateBadges(s2).earned.map((e) => e.id);
 assert.ok(!ids2.includes("zero-incidents") && !ids2.includes("lean-ops"));

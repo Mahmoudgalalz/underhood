@@ -71,7 +71,7 @@ async function load(handle: string): Promise<Profile | null> {
     xp: u.xp,
     joined: new Date(u.createdAt).toISOString(),
     licenses: licenses.map((l) => ({ id: l.id, name: l.name, state: owned.get(l.id) ?? "locked" })),
-    missions: [...missions].sort((a, b) => a.sortOrder - b.sortOrder).map((m) => ({ id: m.id, title: m.title, status: best.get(m.id)?.status ?? null, postmortem: best.get(m.id)?.postmortem ?? false })),
+    missions: [...missions].sort((a, b) => a.order - b.order).map((m) => ({ id: m.id, title: m.title, status: best.get(m.id)?.status ?? null, postmortem: best.get(m.id)?.postmortem ?? false })),
     reviews: { total, correct },
     level: levelInfo(u.xp, u.rank),
     badges: badgeRows.sort((a, b) => +a.earnedAt - +b.earnedAt).map((b) => ({ id: b.id, earnedAt: new Date(b.earnedAt).toISOString() })),

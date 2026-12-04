@@ -20,14 +20,7 @@ export type ExamAttempt =
   | { state: "open"; id: string; districtId: string; startedAt: string; deadline: string; serverNow: string; paper: PublicPaper }
   | { state: "submitted"; id: string; districtId: string; result: ExamResult; late: boolean; certificateId: string | null; nextAttemptAt: string };
 
-export const CATEGORY_LABEL: Record<string, string> = {
-  "race-condition": "Race condition",
-  "missing-await": "Missing await",
-  "unhandled-rejection": "Unhandled rejection",
-  "off-by-one": "Off-by-one",
-  "wrong-api": "Wrong API",
-  other: "Other",
-};
+export { CATEGORY_LABEL } from "../game/categories";
 
 export const BAND_LABEL: Record<ScoreBand, string> = { pass: "Pass", merit: "Merit", distinction: "Distinction" };
 

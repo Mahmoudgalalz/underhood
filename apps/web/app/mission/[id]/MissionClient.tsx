@@ -7,7 +7,7 @@ import { MissionScreen } from "@/components/mission/MissionScreen";
 import { SignInCard } from "@/components/auth/SignInCard";
 import { Cube } from "@/components/ui/Cube";
 
-export function MissionClient({ id, district, nextHref }: { id: string; district: string; nextHref: string }) {
+export function MissionClient({ id, district, nextHref, exitHref }: { id: string; district: string; nextHref: string; exitHref?: string }) {
   const { me } = useMe();
   const router = useRouter();
   const driver = useMemo(() => new RemoteDriver(id), [id]);
@@ -27,5 +27,5 @@ export function MissionClient({ id, district, nextHref }: { id: string; district
       </main>
     );
   // Refresh XP and progress for the city once the shift is over.
-  return <MissionScreen driver={driver} district={district} nextHref={nextHref} afterResult={() => (void fetchMe(true), null)} />;
+  return <MissionScreen driver={driver} district={district} nextHref={nextHref} exitHref={exitHref} afterResult={() => (void fetchMe(true), null)} />;
 }

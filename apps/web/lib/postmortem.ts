@@ -23,6 +23,14 @@ const CATEGORY_WORDS: Record<string, string[]> = {
   "unhandled-rejection": ["reject", "unhandled", "catch", "swallow", "silent", "error"],
   "off-by-one": ["off by one", "off-by-one", "boundary", "index", "one too", "last"],
   "wrong-api": ["doesn't exist", "does not exist", "invented", "wrong api", "not a real", "undefined is not a function", "hallucinat"],
+  "shared-mutation": ["mutat", "shared", "same object", "reference", "in place", "changed the original"],
+  "shallow-copy": ["shallow", "nested", "deep copy", "structuredclone", "spread", "same reference"],
+  "memory-leak": ["leak", "grow", "never freed", "retain", "listener", "unbounded", "memory"],
+  "needless-copy": ["copy", "quadratic", "every iteration", "allocat", "spread in a loop", "slow"],
+  "status-handling": ["status", "404", "500", "4xx", "5xx", "res.ok", "error response"],
+  "unsafe-retry": ["retry", "idempot", "twice", "duplicate", "post again", "double"],
+  "missing-timeout": ["timeout", "hang", "abort", "never return", "forever", "deadline"],
+  "stale-cache": ["cache", "stale", "invalidat", "ttl", "old data", "etag"],
   other: ["block", "timeout", "retry", "jitter", "cache", "loop", "cpu", "freeze", "flag"],
 };
 

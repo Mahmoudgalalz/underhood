@@ -25,6 +25,10 @@ export type UserSettings = {
   onCall?: { correct: number; total: number; week: number };
   /** The week (YYYYWW) the last on-call digest email went out, so each player gets at most one a week. */
   onCallSent?: number;
+  /** Leave the player off public leaderboards (they still see their own rank). */
+  leaderboardHidden?: boolean;
+  /** Weekly challenge announcement emails. On unless set to false; every email links to turn it off. */
+  challengeEmail?: boolean;
 };
 
 const now = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
@@ -51,6 +55,10 @@ export const user = sqliteTable(
     // Claude call cap (DAILY_CAP in apps/web/lib/grader.ts): the day (YYYYMMDD) and the count used that day.
     aiDay: integer("ai_day").notNull().default(0),
     aiCalls: integer("ai_calls").notNull().default(0),
+    /** Seed for the generated avatar (apps/web/lib/avatar.ts). Null: derived from the user id. */
+    avatarSeed: text("avatar_seed"),
+    /** "admin" opens /admin (analytics, weekly challenges). Also granted by the ADMIN_EMAILS var. */
+    role: text("role", { enum: ["player", "admin"] }).notNull().default("player"),
   },
   (t) => [uniqueIndex("user_handle_idx").on(t.handle)],
 );
@@ -307,4 +315,81 @@ export const authRate = sqliteTable(
     createdAt: integer("created_at").notNull(),
   },
   (t) => [index("auth_rate_key_idx").on(t.key, t.createdAt)],
+);
+
+// ---- Leaderboards, weekly challenges, admin ----
+
+/**
+ * Every XP change, so leaderboards can rank by a time window (this week) and not only by the
+ * running total on `user.xp`. `source`: mission, daily, gauntlet, challenge, incident (negative),
+ * exam, other. `refId`: the attempt, run or challenge it came from.
+ */
+export const xpEvents = sqliteTable(
+  "xp_events",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    source: text("source").notNull(),
+    refId: text("ref_id"),
+    createdAt: ts("created_at").notNull().default(now),
+  },
+  (t) => [index("xp_events_created_idx").on(t.createdAt), index("xp_events_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** A weekly challenge, written by an admin. `config` depends on `kind` (see apps/web/lib/challenges.ts). */
+export const weeklyChallenges = sqliteTable(
+  "weekly_challenges",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    /** One line for cards and the email subject. */
+    summary: text("summary").notNull(),
+    /** Markdown-ish body shown on the challenge page and in the announcement email. */
+    body: text("body").notNull().default(""),
+    kind: text("kind", { enum: ["review", "mission", "speedrun"] }).notNull(),
+    config: text("config", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    startsAt: ts("starts_at").notNull(),
+    endsAt: ts("ends_at").notNull(),
+    status: text("status", { enum: ["draft", "published", "archived"] }).notNull().default("draft"),
+    /** Set once the announcement email run has been started; sends are tracked in email_sends. */
+    announcedAt: ts("announced_at"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().default(now),
+    updatedAt: ts("updated_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("weekly_challenges_slug_idx").on(t.slug), index("weekly_challenges_window_idx").on(t.status, t.startsAt)],
+);
+
+/** One row per player per challenge: their best score so far. */
+export const challengeEntries = sqliteTable(
+  "challenge_entries",
+  {
+    id: text("id").primaryKey(),
+    challengeId: text("challenge_id").notNull().references(() => weeklyChallenges.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    score: integer("score").notNull().default(0),
+    /** Lower wins ties (ms taken, for speedruns and timed reviews). */
+    timeMs: integer("time_ms"),
+    attempts: integer("attempts").notNull().default(0),
+    details: text("details", { mode: "json" }).$type<Record<string, unknown>>(),
+    createdAt: ts("created_at").notNull().default(now),
+    updatedAt: ts("updated_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("challenge_entries_user_idx").on(t.challengeId, t.userId), index("challenge_entries_rank_idx").on(t.challengeId, t.score)],
+);
+
+/** Bulk emails sent (one row per player per email), so a resumed run never sends twice. */
+export const emailSends = sqliteTable(
+  "email_sends",
+  {
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    /** e.g. "challenge-announce" */
+    kind: text("kind").notNull(),
+    refId: text("ref_id").notNull(),
+    status: text("status", { enum: ["sent", "failed", "skipped"] }).notNull().default("sent"),
+    sentAt: ts("sent_at").notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.refId] }), index("email_sends_ref_idx").on(t.kind, t.refId)],
 );
