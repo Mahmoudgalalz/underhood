@@ -19,7 +19,7 @@ export function ExamCard({ me, district = "loop" }: { me: Me | null; district?: 
   const rows = status?.licenses ?? licenses.filter((l) => l.district === district).map((l) => ({ id: l.id, name: l.name, held: owned.has(l.id) }));
 
   let action: React.ReactNode;
-  if (!me?.user) action = <p className="text-small text-text-subtle">Sign in and earn the three licenses to sit it.</p>;
+  if (!me?.user) action = <p className="text-small text-text-subtle">Sign in and earn the district&apos;s licenses to sit it.</p>;
   else if (!status) action = <p className="text-small text-text-subtle">Checking eligibility…</p>;
   else if (status.certificate)
     action = (
@@ -29,11 +29,11 @@ export function ExamCard({ me, district = "loop" }: { me: Me | null; district?: 
     );
   else if (status.inProgress)
     action = (
-      <Link href="/exam/loop" className={buttonClass("primary", "sm")}>
+      <Link href={`/exam/${district}`} className={buttonClass("primary", "sm")}>
         Resume the exam
       </Link>
     );
-  else if (!status.licensesOk) action = <p className="text-small text-text-subtle">Hold all three licenses to unlock it.</p>;
+  else if (!status.licensesOk) action = <p className="text-small text-text-subtle">Hold all of the district&apos;s licenses to unlock it.</p>;
   else if (status.nextAttemptAt)
     action = (
       <p className="text-small text-text-secondary">
@@ -41,7 +41,7 @@ export function ExamCard({ me, district = "loop" }: { me: Me | null; district?: 
         {status.last?.submitted && (
           <>
             {" "}
-            <Link href={`/exam/loop/result?id=${status.last.id}`} className="underline hover:text-text-primary">
+            <Link href={`/exam/${district}/result?id=${status.last.id}`} className="underline hover:text-text-primary">
               Last result
             </Link>
           </>
@@ -50,7 +50,7 @@ export function ExamCard({ me, district = "loop" }: { me: Me | null; district?: 
     );
   else
     action = (
-      <Link href="/exam/loop" className={buttonClass("primary", "sm")}>
+      <Link href={`/exam/${district}`} className={buttonClass("primary", "sm")}>
         Take the exam
       </Link>
     );

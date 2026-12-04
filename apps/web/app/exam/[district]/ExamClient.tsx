@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Check, Clock, Lock } from "lucide-react";
-import type { ExamAnswers, ExamResult, PublicPaper } from "@underhood/game";
+import { DRILL_DISTRICTS, type ExamAnswers, type ExamResult, type PublicPaper } from "@underhood/game";
+import { districts } from "@underhood/content";
 import { useMe } from "@/lib/client/me";
 import { api, ApiError } from "@/lib/client/api";
 import { track } from "@/lib/client/analytics";
@@ -15,7 +16,7 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { EnergyGauge } from "@/components/ui/Game";
 import { Tabs } from "@/components/ui/Tabs";
 import { cx } from "@/components/ui/cx";
-import { BAND_LABEL, CATEGORY_LABEL, formatDate, type ExamAttempt, type ExamStatus } from "@/components/exam/shared";
+import { BAND_LABEL, CATEGORY_LABEL, CERT_BLURB, CERT_TITLE, formatDate, type ExamAttempt, type ExamStatus } from "@/components/exam/shared";
 
 type OpenAttempt = Extract<ExamAttempt, { state: "open" }>;
 type ReviewDraft = { verdict?: "approve" | "reject"; category?: string; lines: FlaggedLine[] };
@@ -24,8 +25,9 @@ type Section = "drills" | "review" | "incident" | "submit";
 const emptyDraft = (): Draft => ({ drills: {}, review: {}, incident: {} });
 const draftKey = (id: string) => `underhood.exam.${id}`;
 
-/** /exam/loop: eligibility and rules, then the focused exam screen. */
+/** /exam/[district]: eligibility and rules, then the focused exam screen. */
 export function ExamClient({ district }: { district: string }) {
+  const name = districts.find((d) => d.id === district)?.name ?? district;
   const { me } = useMe();
   const router = useRouter();
   const [status, setStatus] = useState<ExamStatus | null>(null);
@@ -36,7 +38,7 @@ export function ExamClient({ district }: { district: string }) {
   const open = useCallback(
     async (id: string) => {
       const a = await api<ExamAttempt>(`/api/exam/attempts/${id}`);
-      if (a.state === "submitted") router.replace(`/exam/loop/result?id=${a.id}`);
+      if (a.state === "submitted") router.replace(`/exam/${district}/result?id=${a.id}`);
       else setAttempt(a);
     },
     [router],
@@ -67,23 +69,23 @@ export function ExamClient({ district }: { district: string }) {
     }
   };
 
-  if (attempt) return <ExamScreen attempt={attempt} timersOff={!!(me?.user?.settings as { timersOff?: boolean } | undefined)?.timersOff} />;
+  if (attempt) return <ExamScreen district={district} attempt={attempt} timersOff={!!(me?.user?.settings as { timersOff?: boolean } | undefined)?.timersOff} />;
 
   return (
     <div className="min-h-dvh">
       <TopBar me={me} />
       <main className="mx-auto max-w-[760px] px-6 py-10">
-        <Link href="/city/loop" className="mb-4 inline-flex items-center gap-1 text-small text-text-secondary hover:text-text-primary">
-          <ArrowLeft size={14} /> The Loop
+        <Link href={`/city/${district}`} className="mb-4 inline-flex items-center gap-1 text-small text-text-secondary hover:text-text-primary">
+          <ArrowLeft size={14} /> {name}
         </Link>
-        <p className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">certificate · the loop</p>
-        <h1 className="mb-2 font-display text-display-sm font-semibold">Async and the Event Loop: certification exam</h1>
-        <p className="mb-6 text-text-secondary">A certificate from Underhood that says you can read, review and trace async JavaScript without an AI in the room.</p>
+        <p className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">certificate · {name.toLowerCase()}</p>
+        <h1 className="mb-2 font-display text-display-sm font-semibold">{CERT_TITLE[district] ?? name}: certification exam</h1>
+        <p className="mb-6 text-text-secondary">A certificate from Underhood that says you can {CERT_BLURB[district] ?? "review this district's code without an AI in the room"}.</p>
 
         <section className="mb-6 rounded-lg border border-border-default bg-bg-surface p-5" aria-label="How the exam works">
           <ul className="space-y-2 text-body">
             <li>30 minutes from the moment you start. Echo is offline for all of it.</li>
-            <li>8 order drills, a review set of 6 patches (some are clean) and one incident trace.</li>
+            <li>{DRILL_DISTRICTS.includes(district) ? "8 order drills, a" : "A"} review set of up to 6 patches (some are clean) and one incident trace.</li>
             <li>Every answer is checked on the server. Pass mark 80%: merit from 88%, distinction from 95%.</li>
             <li>One attempt every 7 days, with a fresh set each time.</li>
           </ul>
@@ -98,7 +100,7 @@ export function ExamClient({ district }: { district: string }) {
           <p className="text-text-secondary">Loading…</p>
         ) : !me.user ? (
           <div className="flex items-center gap-3">
-            <Link href="/signin?next=/exam/loop" className={buttonClass("primary", "md")}>
+            <Link href={`/signin?next=/exam/${district}`} className={buttonClass("primary", "md")}>
               Sign in to take the exam
             </Link>
           </div>
@@ -113,7 +115,7 @@ export function ExamClient({ district }: { district: string }) {
           </p>
         ) : !status.licensesOk ? (
           <div>
-            <p className="mb-2 text-body">The exam opens once you hold all three of the district&apos;s licenses.</p>
+            <p className="mb-2 text-body">The exam opens once you hold every license in the district.</p>
             <ul className="space-y-1">
               {status.licenses.map((l) => (
                 <li key={l.id} className={cx("flex items-center gap-2 text-small", l.held ? "text-text-primary" : "text-text-subtle")}>
@@ -128,7 +130,7 @@ export function ExamClient({ district }: { district: string }) {
           <p className="text-body">
             Your next attempt opens {formatDate(status.nextAttemptAt)}.{" "}
             {status.last?.submitted && (
-              <Link href={`/exam/loop/result?id=${status.last.id}`} className="text-brand-amber underline">
+              <Link href={`/exam/${district}/result?id=${status.last.id}`} className="text-brand-amber underline">
                 See your last result
               </Link>
             )}
@@ -160,10 +162,11 @@ const mmss = (ms: number) => {
 };
 
 /** The focused exam screen: sections as tabs, a countdown, and a check-before-submit page. */
-function ExamScreen({ attempt, timersOff }: { attempt: OpenAttempt; timersOff: boolean }) {
+function ExamScreen({ district, attempt, timersOff }: { district: string; attempt: OpenAttempt; timersOff: boolean }) {
   const router = useRouter();
   const { paper } = attempt;
-  const [section, setSection] = useState<Section>("drills");
+  const hasDrills = attempt.paper.drills.length > 0;
+  const [section, setSection] = useState<Section>(hasDrills ? "drills" : "review");
   const [draft, setDraft] = useState<Draft>(() => {
     try {
       return { ...emptyDraft(), ...JSON.parse(sessionStorage.getItem(draftKey(attempt.id)) ?? "{}") };
@@ -201,9 +204,9 @@ function ExamScreen({ attempt, timersOff }: { attempt: OpenAttempt; timersOff: b
       const r = await api<{ result: ExamResult }>(`/api/exam/attempts/${attempt.id}/submit`, { json: body });
       track("exam_submitted", { score: r.result.score, passed: r.result.passed });
       sessionStorage.removeItem(draftKey(attempt.id));
-      router.replace(`/exam/loop/result?id=${attempt.id}`);
+      router.replace(`/exam/${district}/result?id=${attempt.id}`);
     } catch (e) {
-      if (e instanceof ApiError && (e.code === "time_up" || e.code === "already_submitted")) return router.replace(`/exam/loop/result?id=${attempt.id}`);
+      if (e instanceof ApiError && (e.code === "time_up" || e.code === "already_submitted")) return router.replace(`/exam/${district}/result?id=${attempt.id}`);
       submitted.current = false;
       setSubmitting(false);
       setProblem((e as Error).message);
@@ -222,7 +225,7 @@ function ExamScreen({ attempt, timersOff }: { attempt: OpenAttempt; timersOff: b
   };
   const warn = left < 5 * 60_000;
   const tabs: { id: Section; label: string; badge?: React.ReactNode }[] = [
-    { id: "drills", label: "Order drills", badge: <Count n={counts.drills} of={paper.drills.length} /> },
+    ...(hasDrills ? [{ id: "drills" as const, label: "Order drills", badge: <Count n={counts.drills} of={paper.drills.length} /> }] : []),
     { id: "review", label: "Review set", badge: <Count n={counts.review} of={paper.review.length} /> },
     { id: "incident", label: "Incident trace", badge: <Count n={counts.incident} of={2} /> },
     { id: "submit", label: "Check and submit" },
@@ -237,8 +240,8 @@ function ExamScreen({ attempt, timersOff }: { attempt: OpenAttempt; timersOff: b
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-[var(--uh-z-overlay)] flex h-14 items-center justify-between gap-6 border-b border-border-default bg-bg-base/95 px-6 backdrop-blur">
         <div className="flex items-center gap-4">
-          <Wordmark href="/city/loop" />
-          <span className="text-small text-text-secondary">Certification exam · The Loop</span>
+          <Wordmark href={`/city/${district}`} />
+          <span className="text-small text-text-secondary">Certification exam · {districts.find((d) => d.id === district)?.name}</span>
         </div>
         <div className="flex items-center gap-6">
           <EnergyGauge energy={0} offline />
@@ -271,9 +274,11 @@ function ExamScreen({ attempt, timersOff }: { attempt: OpenAttempt; timersOff: b
             <div className="max-w-[640px] space-y-4">
               <h2 className="font-display text-heading font-semibold">Check before you submit</h2>
               <ul className="space-y-2 text-body">
-                <CheckRow done={counts.drills === paper.drills.length} onGo={() => go("drills")}>
-                  Order drills: {counts.drills} of {paper.drills.length} arranged. Drills you didn&apos;t touch are submitted in the order shown.
-                </CheckRow>
+                {hasDrills && (
+                  <CheckRow done={counts.drills === paper.drills.length} onGo={() => go("drills")}>
+                    Order drills: {counts.drills} of {paper.drills.length} arranged. Drills you didn&apos;t touch are submitted in the order shown.
+                  </CheckRow>
+                )}
                 <CheckRow done={counts.review === paper.review.length} onGo={() => go("review")}>
                   Review set: {counts.review} of {paper.review.length} verdicts.
                   {paper.review.some((r) => draft.review[r.key]?.verdict === "reject" && (!draft.review[r.key]?.category || !draft.review[r.key]?.lines.length)) && " Some rejections have no category or flagged line."}

@@ -95,7 +95,7 @@ export function OnCallClient() {
           <section className="space-y-3">
             <h1 className="font-display text-display-sm font-semibold">Quiet week.</h1>
             <p className="text-text-secondary">Nothing in your city is degrading yet. Finish a few more missions with Echo and the on-call shift will have something to trace.</p>
-            <Link href="/city/loop" className={buttonClass("primary", "md")}>
+            <Link href="/city" className={buttonClass("primary", "md")}>
               Back to the city
             </Link>
           </section>

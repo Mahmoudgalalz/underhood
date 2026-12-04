@@ -25,3 +25,15 @@ export { CATEGORY_LABEL } from "../game/categories";
 export const BAND_LABEL: Record<ScoreBand, string> = { pass: "Pass", merit: "Merit", distinction: "Distinction" };
 
 export const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** What each district's certificate says the holder can do. */
+export const CERT_TITLE: Record<string, string> = {
+  core: "Memory, References and Copies",
+  loop: "Async and the Event Loop",
+  harbor: "HTTP and the Wire",
+};
+export const CERT_BLURB: Record<string, string> = {
+  core: "read and review code that shares, copies and holds on to data, without an AI in the room",
+  loop: "read, review and trace async JavaScript without an AI in the room",
+  harbor: "review HTTP clients and servers for status, retry, timeout and caching bugs without an AI in the room",
+};

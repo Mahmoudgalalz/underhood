@@ -7,6 +7,8 @@
  *   order drills   8 x 5 = 40   exact order
  *   review set     6 patches    scoreReview's 35 per patch, scaled to 40
  *   incident trace 1            right patch 12 + right category 8 = 20
+ * Order drills are about the event loop, so only The Loop's exam has them. Other districts sit the
+ * review set and the incident trace, and the score is scaled to 100 the same way.
  */
 import type { Flaw, FlawCategory, Mission } from "@underhood/content/schema";
 import { checkDrillOrder, generateDrill, mulberry32, shuffleWith, type DrillDifficulty, type PublicDrill } from "./drills";
@@ -29,6 +31,16 @@ export const EXAM = {
   incidentCategory: 8,
 } as const;
 export const EXAM_CATEGORIES: FlawCategory[] = ["race-condition", "missing-await", "unhandled-rejection", "off-by-one", "wrong-api", "other"];
+/** Districts whose exam includes order drills. */
+export const DRILL_DISTRICTS = ["loop"];
+
+/** The flaw types offered in a district's exam: every category its missions offer, "other" last. */
+export function examCategories(missions: Mission[], district: string): FlawCategory[] {
+  const set = new Set(missions.filter((m) => m.district === district).flatMap((m) => m.categories ?? []));
+  if (!set.size) return EXAM_CATEGORIES;
+  const list = [...set].filter((c) => c !== "other");
+  return set.has("other") ? [...list, "other"] : list;
+}
 
 export type ScoreBand = "pass" | "merit" | "distinction";
 export function scoreBand(score: number): ScoreBand | null {
@@ -70,7 +82,8 @@ export function buildExam(seed: string, content: { missions: Mission[]; flaws: F
   const refs: Ref[] = missions.flatMap((mission) => mission.patchVariants.map((variant) => ({ mission, variant })));
   const flawById = new Map(content.flaws.map((f) => [f.id, f]));
 
-  const drills = EXAM.drillDifficulties.map((difficulty, i) => ({ key: `d${i + 1}`, seed: Math.floor(r() * 0xffffffff), difficulty }));
+  const drillSeeds = EXAM.drillDifficulties.map((difficulty, i) => ({ key: `d${i + 1}`, seed: Math.floor(r() * 0xffffffff), difficulty }));
+  const drills = DRILL_DISTRICTS.includes(district) ? drillSeeds : [];
 
   // incident first, so the review set can avoid its patches
   const traceable = [...new Set(refs.flatMap((x) => x.variant.flaws))].filter((id) => flawById.get(id)?.incident).sort();
@@ -134,7 +147,7 @@ export function publicPaper(paper: ExamPaper, content: { missions: Mission[]; fl
         return { key: c.key, files: Object.entries(variant.files).map(([file, code]) => ({ file, code })) };
       }),
     },
-    categories: EXAM_CATEGORIES,
+    categories: examCategories(content.missions, content.missions.find((m) => m.id === paper.review[0]?.missionId)?.district ?? "loop"),
   };
 }
 
@@ -185,7 +198,9 @@ export function scoreExam(paper: ExamPaper, answers: ExamAnswers, content: { mis
   const categoryRight = answers.incident.category === flawById.get(paper.incident.flawId)?.category;
   const incident = { points: (patchRight ? EXAM.incidentPatch : 0) + (categoryRight ? EXAM.incidentCategory : 0), max: EXAM.incidentPatch + EXAM.incidentCategory, patchRight, categoryRight };
 
-  const score = Math.round(drills.points + reviewPoints + incident.points);
+  // Out of 100 with drills (The Loop); scaled to 100 without them.
+  const max = drills.max + EXAM.reviewMax + incident.max;
+  const score = Math.round(((drills.points + reviewPoints + incident.points) / max) * 100);
   const band = scoreBand(score);
   return { score, passed: band !== null, band, sections: { drills, review, incident } };
 }

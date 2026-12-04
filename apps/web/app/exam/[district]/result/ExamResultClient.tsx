@@ -9,12 +9,14 @@ import { api } from "@/lib/client/api";
 import { TopBar } from "@/components/shell/TopBar";
 import { buttonClass } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
-import { BAND_LABEL, formatDate, type ExamAttempt } from "@/components/exam/shared";
+import { BAND_LABEL, CERT_TITLE, formatDate, type ExamAttempt } from "@/components/exam/shared";
+import { districts } from "@underhood/content";
 
 type Submitted = Extract<ExamAttempt, { state: "submitted" }>;
 
 /** Score, band, per-section breakdown, the certificate link on a pass, and the next attempt date. */
-export function ExamResultClient() {
+export function ExamResultClient({ district }: { district: string }) {
+  const name = districts.find((d) => d.id === district)?.name ?? district;
   const { me } = useMe();
   const id = useSearchParams().get("id");
   const router = useRouter();
@@ -24,14 +26,16 @@ export function ExamResultClient() {
   useEffect(() => {
     if (!me?.user || !id) return;
     api<ExamAttempt>(`/api/exam/attempts/${encodeURIComponent(id)}`)
-      .then((a) => (a.state === "open" ? router.replace("/exam/loop") : setRes(a)))
+      .then((a) => (a.state === "open" ? router.replace(`/exam/${district}`) : setRes(a)))
       .catch((e) => setProblem((e as Error).message));
   }, [me, id, router]);
 
   const r = res?.result;
   const rows = r
     ? [
-        { label: "Order drills", points: r.sections.drills.points, max: r.sections.drills.max, detail: `${r.sections.drills.correct} of ${r.sections.drills.total} in the exact order` },
+        ...(r.sections.drills.total
+          ? [{ label: "Order drills", points: r.sections.drills.points, max: r.sections.drills.max, detail: `${r.sections.drills.correct} of ${r.sections.drills.total} in the exact order` }]
+          : []),
         {
           label: "Review set",
           points: r.sections.review.points,
@@ -51,10 +55,10 @@ export function ExamResultClient() {
     <div className="min-h-dvh">
       <TopBar me={me} />
       <main className="mx-auto max-w-[760px] px-6 py-10">
-        <Link href="/city/loop" className="mb-4 inline-flex items-center gap-1 text-small text-text-secondary hover:text-text-primary">
-          <ArrowLeft size={14} /> The Loop
+        <Link href={`/city/${district}`} className="mb-4 inline-flex items-center gap-1 text-small text-text-secondary hover:text-text-primary">
+          <ArrowLeft size={14} /> {name}
         </Link>
-        <p className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">certification exam · the loop</p>
+        <p className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">certification exam · {name.toLowerCase()}</p>
         {problem && (
           <p role="alert" className="my-4 rounded-md border border-status-incident px-3 py-2 text-small text-status-incident">
             {problem}
@@ -84,7 +88,7 @@ export function ExamResultClient() {
               <div className="mb-6 flex items-center gap-4 rounded-lg border border-brand-amber bg-brand-amber/8 p-5">
                 <Award size={32} className="shrink-0 text-brand-amber" aria-hidden />
                 <div className="flex-1">
-                  <p className="font-semibold">Underhood certificate: Async and the Event Loop</p>
+                  <p className="font-semibold">Underhood certificate: {CERT_TITLE[district] ?? name}</p>
                   <p className="font-mono text-small text-text-secondary">{res.certificateId}</p>
                 </div>
                 <Link href={`/verify/${res.certificateId}`} className={buttonClass("primary", "md")}>
@@ -125,7 +129,7 @@ export function ExamResultClient() {
               <Link href="/drills" className={buttonClass("secondary", "md")}>
                 Practice order drills
               </Link>
-              <Link href="/city/loop" className={buttonClass("ghost", "md")}>
+              <Link href={`/city/${district}`} className={buttonClass("ghost", "md")}>
                 Back to the district
               </Link>
             </div>

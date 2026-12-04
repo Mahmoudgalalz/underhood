@@ -59,7 +59,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
 
         <section className="grid grid-cols-3 gap-4" aria-label="Stats">
           <Stat label="Review accuracy" value={accuracy === null ? "–" : `${accuracy}%`} hint={`${p.reviews.correct} of ${p.reviews.total} verdicts right`} />
-          <Stat label="Missions repaired" value={`${done}`} hint={`of ${p.missions.length} in The Loop`} />
+          <Stat label="Missions repaired" value={`${done}`} hint={`of ${p.missions.length} in the city`} />
           <Stat label="Licenses" value={`${p.licenses.filter((l) => l.state !== "locked").length}`} hint={`of ${p.licenses.length}`} />
         </section>
 

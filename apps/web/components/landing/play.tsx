@@ -565,14 +565,17 @@ export function Licenses({ licenses }: { licenses: { id: string; name: string; p
 /* -------------------------------------------------------------------- city */
 
 type District = { id: string; name: string; subject: string; isOpen: boolean; sortOrder: number };
-type MissionRow = { id: string; title: string; type: string };
+type MissionRow = { id: string; title: string; type: string; district: string; sortOrder: number };
 
 /** Six districts; picking any one scouts it. The open district lists its missions. */
 export function CityScout({ districts, missions }: { districts: District[]; missions: MissionRow[] }) {
   const { award } = useShift();
   const open = districts.find((d) => d.isOpen) ?? districts[0]!;
+  const lastOpen = [...districts].filter((d) => d.isOpen).pop() ?? open;
   const [picked, setPicked] = useState(open.id);
   const sel = districts.find((d) => d.id === picked) ?? open;
+  const here = missions.filter((m) => m.district === sel.id);
+  const count = (id: string) => missions.filter((m) => m.district === id).length;
   return (
     <>
       <div className="mt-10 grid grid-cols-3 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
@@ -593,12 +596,12 @@ export function CityScout({ districts, missions }: { districts: District[]; miss
               )}
             >
               <span className={cx("font-mono text-[12px] leading-4 font-medium", d.isOpen ? "text-brand-amber" : "text-text-subtle")}>
-                District {String(d.sortOrder).padStart(2, "0")}
+                District {String(d.sortOrder + 1).padStart(2, "0")}
               </span>
               <b className="font-display text-[20px] leading-7 font-semibold">{d.name}</b>
               <span className="text-small text-text-secondary">{d.subject}</span>
               <span className={cx("font-mono text-[12px] leading-4 font-medium", d.isOpen ? "text-brand-amber" : "text-text-subtle")}>
-                {d.isOpen ? `Open · ${missions.length} missions` : d.id === nextDistrict?.id ? "Next district opens" : "Coming soon"}
+                {d.isOpen ? `Open · ${count(d.id)} missions` : d.id === nextDistrict?.id ? "Next district opens" : "Coming soon"}
               </span>
             </button>
           );
@@ -607,19 +610,23 @@ export function CityScout({ districts, missions }: { districts: District[]; miss
       <div aria-live="polite" aria-label={`Missions in ${sel.name}`} className="mt-4 rounded-lg border border-border-default bg-bg-surface px-6 py-5">
         {sel.isOpen ? (
           <ol className="grid grid-cols-3 gap-x-6 gap-y-2.5 max-lg:grid-cols-2 max-sm:grid-cols-1">
-            {missions.map((m, i) => (
+            {here.map((m) => {
+              const i = m.sortOrder;
+              // Only the very first mission of the city is playable without an account.
+              const first = sel.id === open.id && i === 0;
+              return (
               <li key={m.id} className="flex items-center gap-3 text-[14px]">
                 <span
                   aria-hidden
                   className={cx(
                     "grid size-7 shrink-0 place-items-center rounded-full border-2 font-mono text-[11px] font-medium",
-                    i === 0 ? "border-brand-amber text-brand-amber" : "border-text-muted text-text-muted",
+                    first ? "border-brand-amber text-brand-amber" : "border-text-muted text-text-muted",
                   )}
                 >
-                  {i === 0 ? "▶" : i}
+                  {first ? "▶" : i}
                 </span>
                 <span>
-                  {i === 0 ? (
+                  {first ? (
                     <Link href="/play/intro" onClick={() => track("cta_clicked", { location: "city" })} className="hover:text-brand-amber max-md:pointer-events-none">
                       {m.title}
                     </Link>
@@ -628,16 +635,17 @@ export function CityScout({ districts, missions }: { districts: District[]; miss
                   )}
                   <small className="block font-mono text-[11px] leading-[14px] font-medium text-text-subtle lowercase">
                     m{i} · {m.type}
-                    {i === 0 ? " · playable now" : " · locked"}
+                    {first ? " · playable now" : " · locked"}
                   </small>
                 </span>
               </li>
-            ))}
+              );
+            })}
           </ol>
         ) : (
           <div className="space-y-4">
             <p className="text-text-secondary">
-              <b className="text-text-primary">{sel.name}</b> is still in fog. Its missions open after {open.name}. {sel.subject}
+              <b className="text-text-primary">{sel.name}</b> is still in fog. Its missions open after {lastOpen.name}. {sel.subject}
             </p>
             {sel.id === nextDistrict?.id && (
               <div className="max-w-[440px]">

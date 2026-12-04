@@ -19,9 +19,18 @@ const pct = (p: Pt) => ({ left: `${((p.x - VB.x) / VB.w) * 100}%`, top: `${((p.y
 // Closed districts: matte, unlit. The open one: a shade brighter, and it has lights.
 const DARK: Faces = { top: "fill-border-default", left: "fill-bg-raised", right: "fill-bg-surface" };
 const LIT: Faces = { top: "fill-border-strong/60", left: "fill-border-default", right: "fill-bg-raised" };
+/** A block that's been restored: lit amber. */
+const CELL_LIT: Faces = { top: "fill-brand-amber", left: "fill-brand-amber/70", right: "fill-brand-amber/45" };
+/** `lit`: the share of the district's missions passed (0 to 1). */
+type ArtProps = { f: Faces; on: boolean; lit?: number };
+const hash = (s: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+};
 
 /** The Core (memory, references, copies): a reactor spire in a field of identical memory cells. */
-function Core({ f, on }: { f: Faces; on: boolean }) {
+function Core({ f, on, lit = 0 }: ArtProps) {
   const cells: [number, number, number][] = [
     [-0.65, -0.65, 1], [0, -0.7, 2], [0.65, -0.65, 1],
     [-0.7, 0, 2], [0.7, 0, 1],
@@ -33,7 +42,7 @@ function Core({ f, on }: { f: Faces; on: boolean }) {
       {cells.slice(0, 4).map(([x, y, n], i) => (
         <g key={i}>
           {Array.from({ length: n }, (_, k) => (
-            <Box key={k} cx={x} cy={y} a={0.32} b={0.32} z0={k * 13} h={12} faces={f} />
+            <Box key={k} cx={x} cy={y} a={0.32} b={0.32} z0={k * 13} h={12} faces={on && i < Math.round(lit * cells.length) ? CELL_LIT : f} />
           ))}
         </g>
       ))}
@@ -42,7 +51,7 @@ function Core({ f, on }: { f: Faces; on: boolean }) {
       {cells.slice(4).map(([x, y, n], i) => (
         <g key={i}>
           {Array.from({ length: n }, (_, k) => (
-            <Box key={k} cx={x} cy={y} a={0.32} b={0.32} z0={k * 13} h={12} faces={f} />
+            <Box key={k} cx={x} cy={y} a={0.32} b={0.32} z0={k * 13} h={12} faces={on && i + 4 < Math.round(lit * cells.length) ? CELL_LIT : f} />
           ))}
         </g>
       ))}
@@ -51,12 +60,16 @@ function Core({ f, on }: { f: Faces; on: boolean }) {
 }
 
 /** The Loop (async, the event loop): towers inside a lit ring road with data in flight. */
-function Loop({ f, on }: { f: Faces; on: boolean }) {
+function Loop({ f, on, lit = 0 }: ArtProps) {
   const ring = Array.from({ length: 48 }, (_, k) => iso(Math.cos((k / 48) * Math.PI * 2) * 0.82, Math.sin((k / 48) * Math.PI * 2) * 0.82));
   const towers: [number, number, number][] = [
     [-0.25, -0.3, 62], [0.25, -0.25, 44], [-0.3, 0.2, 38], [0.2, 0.25, 74],
   ];
   const packets = [0.1, 0.45, 0.8].map((t) => iso(Math.cos(t * Math.PI * 2) * 0.82, Math.sin(t * Math.PI * 2) * 0.82));
+  // Windows light up in a scattered but fixed order as missions pass: none at the start, all when
+  // the district is restored.
+  const windows = towers.flatMap(([, , h], i) => [0.2, 0.55].flatMap((u) => Array.from({ length: Math.floor((h - 10) / 12) }, (_, r) => `${i}-${u}-${r}`)));
+  const litSet = new Set([...windows].sort((a, b) => hash(a) - hash(b)).slice(0, Math.round(lit * windows.length)));
   return (
     <g>
       <polygon points={pts(ring)} className="fill-none stroke-bg-base" strokeWidth={12} strokeLinejoin="round" />
@@ -70,13 +83,14 @@ function Loop({ f, on }: { f: Faces; on: boolean }) {
                 <polygon
                   key={`${u}-${r}`}
                   points={faceQuad(u > 0.5 ? "right" : "left", { cx: x, cy: y, a: 0.34, b: 0.34 }, 0.3, 0.7, 8 + r * 12, 13 + r * 12)}
-                  className={(i + r) % 3 === 0 ? "fill-data-cyan" : (i + r) % 4 === 1 ? "fill-bg-base" : "fill-brand-amber"}
+                  className={!litSet.has(`${i}-${u}-${r}`) ? "fill-bg-base" : (i + r) % 3 === 0 ? "fill-data-cyan" : "fill-brand-amber"}
                 />
               )),
             )}
         </g>
       ))}
       {on &&
+        lit > 0 &&
         packets.map((p, i) => (
           <circle key={i} cx={p.x} cy={p.y} r={3} className="fill-data-cyan motion-safe:animate-[uh-dot_1.6s_ease-in-out_infinite]" style={{ animationDelay: `${i * 0.5}s` }} />
         ))}
@@ -85,7 +99,7 @@ function Loop({ f, on }: { f: Faces; on: boolean }) {
 }
 
 /** The Harbor (HTTP, the wire): water, a pier, stacked containers, a crane and a lighthouse. */
-function Harbor({ f, on }: { f: Faces; on: boolean }) {
+function Harbor({ f, on, lit = 0 }: ArtProps) {
   const water = [iso(0.15, -1), iso(1, -1), iso(1, 1), iso(0.15, 1)];
   const mast = iso(-0.15, -0.45, 0);
   const lamp = iso(0.55, 0.6, 70);
@@ -106,17 +120,17 @@ function Harbor({ f, on }: { f: Faces; on: boolean }) {
           [-0.7, -0.2, 0], [-0.7, -0.2, 1], [-0.7, 0.2, 0], [-0.35, 0.2, 0], [-0.35, 0.2, 1], [-0.35, 0.2, 2], [-0.7, 0.6, 0], [-0.35, 0.6, 0],
         ] as const
       ).map(([x, y, k], i) => (
-        <Box key={i} cx={x} cy={y} a={0.3} b={0.34} z0={k * 12} h={12} faces={f} />
+        <Box key={i} cx={x} cy={y} a={0.3} b={0.34} z0={k * 12} h={12} faces={on && i < Math.round(lit * 8) ? CELL_LIT : f} />
       ))}
       {/* lighthouse */}
       <Cylinder cx={0.55} cy={0.6} r={0.1} h={64} body={f.right} cap={f.top} />
-      <circle cx={lamp.x} cy={lamp.y} r={4} className={on ? "fill-brand-amber" : "fill-border-strong/60"} />
+      <circle cx={lamp.x} cy={lamp.y} r={4} className={on && lit > 0 ? cx("fill-brand-amber", lit >= 1 && "motion-safe:animate-[uh-dot_2s_ease-in-out_infinite]") : "fill-border-strong/60"} />
     </g>
   );
 }
 
 /** The Vault (data, transactions): a colonnaded bank with a round vault door, and stacked drums. */
-function Vault({ f }: { f: Faces; on: boolean }) {
+function Vault({ f }: ArtProps) {
   const bank = { cx: -0.1, cy: 0.05, a: 1.2, b: 0.95 };
   // A round door on the right face: a circle in the face's plane, projected.
   const door = Array.from({ length: 24 }, (_, k) => iso(bank.cx + 1.05 / 2, bank.cy + Math.cos((k / 24) * Math.PI * 2) * 0.2, 22 + Math.sin((k / 24) * Math.PI * 2) * 11));
@@ -140,7 +154,7 @@ function Vault({ f }: { f: Faces; on: boolean }) {
 }
 
 /** The Gate (auth, trust boundaries): a wall across the district with a guarded gate and a barrier. */
-function Gate({ f }: { f: Faces; on: boolean }) {
+function Gate({ f }: ArtProps) {
   const arm0 = iso(0.25, 0.45, 10);
   const arm1 = iso(0.25, 0.95, 10);
   return (
@@ -163,7 +177,7 @@ function Gate({ f }: { f: Faces; on: boolean }) {
 }
 
 /** The Grid (rendering, the browser): a dense block of pixel towers and a big screen. */
-function GridD({ f }: { f: Faces; on: boolean }) {
+function GridD({ f }: ArtProps) {
   const hs = [18, 30, 22, 40, 26, 48, 34, 20, 44, 28, 36, 24, 30, 22, 52, 18];
   const sx = iso(-0.15, -0.75, 0);
   return (
@@ -180,7 +194,7 @@ function GridD({ f }: { f: Faces; on: boolean }) {
   );
 }
 
-const ART: Record<DistrictId, (p: { f: Faces; on: boolean }) => React.ReactNode> = { core: Core, loop: Loop, harbor: Harbor, vault: Vault, gate: Gate, grid: GridD };
+const ART: Record<DistrictId, (p: ArtProps) => React.ReactNode> = { core: Core, loop: Loop, harbor: Harbor, vault: Vault, gate: Gate, grid: GridD };
 /** Mono tag above each district: what it's about, at a glance. */
 export const DISTRICT_TAG: Record<DistrictId, string> = { core: "memory", loop: "async", harbor: "http", vault: "data", gate: "auth", grid: "browser" };
 
@@ -190,14 +204,20 @@ type Props = {
   label: string;
   /** Districts with a fired incident: they glow red, and their name says so. */
   incidents?: readonly DistrictId[];
+  /**
+   * Per open district: missions passed of total, and whether the player has reached it (the
+   * districts before it are done). A district lights up as its missions pass.
+   */
+  progress?: Partial<Record<DistrictId, { done: number; total: number; reached: boolean }>>;
 };
 
 /**
- * The city hub's map: six districts, each with its own skyline. The Loop is lit; the rest sit in
- * fog until hovered or focused. Hover or focus shows a district card; The Loop opens on click,
+ * The city hub's map: six districts, each with its own skyline. Open districts light up as their
+ * missions pass; closed ones sit in fog until hovered or focused. Hover or focus shows a district
+ * card; an open district opens on click,
  * a closed district pins its card (with the waitlist) until Escape or a click elsewhere.
  */
-export function CityMap({ card, label, incidents = [] }: Props) {
+export function CityMap({ card, label, incidents = [], progress = {} }: Props) {
   const router = useRouter();
   const [hover, setHover] = useState<DistrictId | null>(null);
   const [pinned, setPinned] = useState<DistrictId | null>(null);
@@ -206,7 +226,13 @@ export function CityMap({ card, label, incidents = [] }: Props) {
   const cardRef = useRef<HTMLDivElement>(null);
   const highlighted = pinned ?? hover;
   // The card below the map shows the pinned or hovered district, else the open one.
-  const shown = highlighted ?? districts.find((d) => d.isOpen)?.id ?? "loop";
+  // ...else the district the player is in (the last one reached).
+  const current = [...districts].filter((d) => d.isOpen && progress[d.id]?.reached).sort((a, b) => b.sortOrder - a.sortOrder)[0]?.id;
+  const shown = highlighted ?? current ?? districts.find((d) => d.isOpen)?.id ?? "loop";
+  const litOf = (id: DistrictId) => {
+    const p = progress[id];
+    return p && p.total ? p.done / p.total : 0;
+  };
   const sorted = [...districts].sort((a, b) => center(a.id).gx + center(a.id).gy - (center(b.id).gx + center(b.id).gy));
 
   // Hover intent: a short dwell before switching, so sweeping the pointer down to the card
@@ -294,7 +320,7 @@ export function CityMap({ card, label, incidents = [] }: Props) {
                 onMouseLeave={cancel}
                 onClick={() => pick(d.id)}
               >
-                {d.isOpen && (
+                {d.isOpen && (progress[d.id]?.reached ?? true) && (
                   <ellipse
                     rx={HW * 2.4}
                     ry={HW * 1.25}
@@ -313,7 +339,7 @@ export function CityMap({ card, label, incidents = [] }: Props) {
                   className="transition-[opacity,transform] duration-[var(--uh-duration-fast)] ease-[var(--ease-ui)]"
                   style={{ opacity: d.isOpen || hot ? 1 : 0.8, transform: hot ? "translateY(-5px)" : undefined }}
                 >
-                  <Art f={d.isOpen ? LIT : DARK} on={d.isOpen} />
+                  <Art f={d.isOpen ? LIT : DARK} on={d.isOpen} lit={litOf(d.id)} />
                 </g>
                 {!d.isOpen && <ellipse cy={-30} rx={150} ry={80} fill="url(#cm-fog)" className={cx("pointer-events-none transition-opacity duration-[var(--uh-duration-panel)]", hot && "opacity-0")} />}
               </g>
@@ -340,14 +366,27 @@ export function CityMap({ card, label, incidents = [] }: Props) {
                 <>
                   <span className="block font-semibold">{d.name}</span>
                   <span className={cx("block font-mono text-[11px] tracking-[0.08em] uppercase", incidents.includes(d.id) ? "text-status-incident group-hover:text-text-on-amber" : d.isOpen ? "text-brand-amber group-hover:text-text-on-amber" : "text-text-subtle")}>
-                    {DISTRICT_TAG[d.id]} · {incidents.includes(d.id) ? "incident" : d.isOpen ? "open" : "coming soon"}
+                    {DISTRICT_TAG[d.id]} ·{" "}
+                    {incidents.includes(d.id)
+                      ? "incident"
+                      : !d.isOpen
+                        ? "coming soon"
+                        : progress[d.id]
+                          ? progress[d.id]!.total > 0 && progress[d.id]!.done === progress[d.id]!.total
+                            ? "restored"
+                            : `${progress[d.id]!.done}/${progress[d.id]!.total}`
+                          : "open"}
                   </span>
                 </>
               );
               const cls = cx(
                 "absolute -translate-x-1/2 rounded-md border px-3 py-1 text-center text-small whitespace-nowrap transition-colors duration-[var(--uh-duration-fast)]",
                 d.isOpen
-                  ? cx("group border-brand-amber bg-bg-base text-brand-amber hover:bg-brand-amber hover:text-text-on-amber", !hot && "motion-safe:animate-[uh-light-pulse_2s_ease-in-out_infinite]")
+                  ? cx(
+                      "group border-brand-amber bg-bg-base text-brand-amber hover:bg-brand-amber hover:text-text-on-amber",
+                      // Only the district the player is working in pulses.
+                      !hot && current === d.id && "motion-safe:animate-[uh-light-pulse_2s_ease-in-out_infinite]",
+                    )
                   : hot
                     ? "border-border-strong bg-bg-raised text-text-primary"
                     : "border-transparent bg-bg-base/60 text-text-secondary",

@@ -211,7 +211,7 @@ export function IncidentClient({ id }: { id: string }) {
                   </p>
                 )}
                 <div className="pt-2">
-                  <Link href="/city/loop" className={buttonClass("primary", "md")}>
+                  <Link href="/city" className={buttonClass("primary", "md")}>
                     Back to the city
                   </Link>
                 </div>
