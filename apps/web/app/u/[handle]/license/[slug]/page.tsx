@@ -65,8 +65,10 @@ export default async function LicensePage({ params }: Params) {
           <div>
             <dt className={sectionLabel}>how it was earned</dt>
             <dd className="mt-1 text-text-secondary">
-              Mastered {proof ? <span className="text-text-primary">{proof.title}</span> : "the proof mission"}, a manual mission with Echo locked: the code
-              written by hand, then questions on why it works.
+              Mastered {proof ? <span className="text-text-primary">{proof.title}</span> : "the proof mission"}
+              {proof?.type === "hunt"
+                ? ", a hunt: every false claim Echo made caught against the docs, then questions on why it works."
+                : ", a manual mission with Echo locked: the code written by hand, then questions on why it works."}
             </dd>
           </div>
           <div>

@@ -4,7 +4,7 @@ import { evaluateBadges, longestDailyStreak, rankGates, type BadgeState } from "
 import { missionContent } from "@underhood/content/server";
 
 // The Loop, plus the first shift (now the start of The Core), which the badges count from.
-const loop = missionContent.filter((m) => m.district === "loop" || m.sortOrder === 0);
+const loop = missionContent.filter((m) => m.district === "loop" || m.sortOrder === 0 || m.type === "hunt");
 let at = 1;
 const att = (missionId: string, o: Partial<BadgeState["attempts"][number]> = {}): BadgeState["attempts"][number] => ({
   id: `a${at}`, missionId, status: "mastered", verdict: null, variantId: null, rejectCategory: null, briefScore: 80, energyUsed: 30, breakdown: null, verify: null, source: "api", completedAt: at++ * 1000, ...o,

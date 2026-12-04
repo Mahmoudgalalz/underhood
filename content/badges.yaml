@@ -26,7 +26,7 @@ badges:
     tier: field
     glyph: key
     rule: { id: licenses, params: { count: 1 } }
-    description: Earned a delegation license by mastering a mission with Echo locked.
+    description: Earned a delegation license by mastering its proof mission.
     share: Proved a skill by hand before handing it to the AI.
 
   - id: clear-brief
