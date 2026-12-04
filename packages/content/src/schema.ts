@@ -1,6 +1,14 @@
 import { z } from "zod";
 
-export const flawCategory = z.enum(["race-condition", "missing-await", "unhandled-rejection", "off-by-one", "wrong-api", "other"]);
+export const flawCategory = z.enum([
+  // The Loop
+  "race-condition", "missing-await", "unhandled-rejection", "off-by-one", "wrong-api",
+  // The Core
+  "shared-mutation", "shallow-copy", "memory-leak", "needless-copy",
+  // The Harbor
+  "status-handling", "unsafe-retry", "missing-timeout", "stale-cache",
+  "other",
+]);
 export type FlawCategory = z.infer<typeof flawCategory>;
 
 const files = z.record(z.string().regex(/^[\w.-]+\.(ts|js)$/), z.string());
@@ -81,6 +89,8 @@ export const missionSchema = z
     id: z.string(),
     district: z.string(),
     sortOrder: z.number().int(),
+    /** Flaw types offered on Reject. Defaults to the district's list (filled in by the compiler). */
+    categories: z.array(flawCategory).min(2).optional(),
     type: z.enum(["manual", "assisted", "outage", "hunt"]),
     title: z.string(),
     /** One-line summary for the city map and cards. The full statement lives in `spec`. */
@@ -149,7 +159,7 @@ export const docsFile = z.object({
   entries: z.array(z.object({
     id: z.string(),
     name: z.string(),
-    group: z.enum(["Promise", "Timers", "Language", "api module"]),
+    group: z.enum(["Promise", "Timers", "Language", "HTTP", "api module"]),
     signature: z.string(),
     summary: z.string(),
     example: z.string().optional(),
@@ -159,7 +169,7 @@ export type DocEntry = z.infer<typeof docsFile>["entries"][number];
 export type Mission = z.infer<typeof missionSchema>;
 
 export const districtFile = z.object({
-  districts: z.array(z.object({ id: z.string(), name: z.string(), sortOrder: z.number(), isOpen: z.boolean(), subject: z.string() })),
+  districts: z.array(z.object({ id: z.string(), name: z.string(), sortOrder: z.number(), isOpen: z.boolean(), subject: z.string(), categories: z.array(flawCategory).min(2).optional() })),
   licenses: z.array(z.object({ id: z.string(), name: z.string(), district: z.string(), proofMission: z.string() })),
 });
 

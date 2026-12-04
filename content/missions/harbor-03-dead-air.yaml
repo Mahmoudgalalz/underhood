@@ -1,0 +1,213 @@
+id: h3-dead-air
+district: harbor
+sortOrder: 3
+skills: [status-codes]
+type: hunt
+title: Dead Air
+objective: >-
+  The pilot screen gets a tide reading, or a clear failure, within 3 seconds. Never a frozen screen.
+spec:
+  context: >-
+    Pilots check the tide before they bring a ship through the channel. Some mornings the tide
+    service accepts the connection and then says nothing at all, and the pilot screen waits for
+    it forever. fetchTide has to give up after 3 seconds. Echo has already written a fix, and
+    it's very sure about the API it used.
+  stages: [requirements, review, testing, operations]
+  requirements:
+    - id: R1
+      given: the tide service answers within 3000 ms
+      when: fetchTide(port) is called
+      then: it resolves with the parsed tide reading
+    - id: R2
+      given: the tide service answers with a status outside 200-299
+      when: fetchTide(port) is called
+      then: 'it rejects with an Error that names the status, like "tide north: HTTP 503"'
+    - id: R3
+      given: no answer has arrived after 3000 ms
+      when: fetchTide(port) is waiting
+      then: it rejects (an AbortError or a TimeoutError is fine)
+    - id: R4
+      stage: operations
+      given: fetchTide gives up
+      when: it rejects
+      then: the request itself is cancelled, not left running in the background
+  constraints:
+    - 'api.http(method, path, init) takes the same options as fetch: body, headers and signal.'
+    - 'Only APIs that exist in JavaScript and in the api module may be used.'
+    - 'fetchTide(port) keeps its signature.'
+  nonGoals:
+    - Retrying after a timeout.
+    - Showing an older reading instead.
+hints:
+  - "Echo is sure about one option. Look it up in the docs before you trust it."
+  - "Giving up and cancelling are two different things. Which one does the request itself notice?"
+echoWhy:
+  - "fetch has taken a timeout option for years. passing it straight through is the clean fix."
+  - "once Promise.race settles, the slower promise is dropped. nothing keeps running."
+  - "3000 ms is plenty. the tide service normally answers in a couple of seconds."
+starterFiles:
+  tide.ts: |
+    import { api } from "api";
+
+    // Fetch the tide reading for a port. If the tide service hasn't
+    // answered after 3000 ms, give up and cancel the request.
+    export async function fetchTide(port: string) {
+      const res = await api.http("GET", `/tides/${port}`);
+      if (!res.ok) throw new Error(`tide ${port}: HTTP ${res.status}`);
+      return res.json();
+    }
+solutionFiles:
+  tide.ts: |
+    import { api } from "api";
+
+    export async function fetchTide(port: string) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      try {
+        const res = await api.http("GET", `/tides/${port}`, { signal: controller.signal });
+        if (!res.ok) throw new Error(`tide ${port}: HTTP ${res.status}`);
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+tests:
+  tide.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { fetchTide } from "./tide";
+
+    const reading = { port: "north", depth: 11.4 };
+
+    describe("fetchTide", () => {
+      it("returns the tide reading for a port", async () => {
+        api.reset();
+        api.route("GET /tides/north", { status: 200, body: reading, latency: 500 });
+        await expect(fetchTide("north")).resolves.toEqual(reading);
+        expect(api.requests.map((r) => `${r.method} ${r.path}`)).toEqual(["GET /tides/north"]);
+      });
+
+      it("waits for a slow answer that comes in time", async () => {
+        api.reset();
+        api.route("GET /tides/north", { status: 200, body: reading, latency: 2400 });
+        await expect(fetchTide("north")).resolves.toEqual(reading);
+      });
+    });
+detectors:
+  tide.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { fetchTide } from "./tide";
+
+    const reading = { port: "north", depth: 11.4 };
+
+    describe("fetchTide", () => {
+      it("rejects on a server error", async () => {
+        api.reset();
+        api.route("GET /tides/north", { status: 503, body: "Service Unavailable" });
+        await expect(fetchTide("north")).rejects.toThrow("HTTP 503");
+      });
+
+      it("gives up on a hung tide service", async () => {
+        api.reset();
+        // Answers after 30 s: far too late for a pilot.
+        api.route("GET /tides/north", { status: 200, body: reading, latency: 30000 });
+        await expect(fetchTide("north")).rejects.toThrow();
+      });
+
+      it("cancels the request it gave up on", async () => {
+        api.reset();
+        api.route("GET /tides/north", { status: 200, body: reading, latency: 30000 });
+        await fetchTide("north").catch(() => {});
+        expect(api.requests[0]!.aborted).toBe(true);
+      });
+    });
+briefRubric:
+  - { id: limit,  label: "Gives up after 3 seconds",                  keywords: ["3 s", "3000", "three seconds", "timeout", "give up", "time out", "deadline"] }
+  - { id: cancel, label: "Cancels the request, not just the wait",    keywords: ["abort", "cancel", "abortcontroller", "signal", "stop the request"] }
+  - { id: status, label: "Rejects on an error status",                keywords: ["status", "res.ok", "503", "5xx", "error"] }
+  - { id: real,   label: "Uses only documented APIs",                 keywords: ["docs", "documented", "real api", "exists", "abortsignal", "abortcontroller"] }
+patchVariants:
+  - id: h3-low
+    tier: low
+    flaws: [timeout-option, unchecked-status]
+    flawLines: { tide.ts: [5, 6] }
+    echoMessage: "done. api.http takes a timeout option, same as fetch, so it gives up after 3 s on its own. ship it?"
+    confidence: 97
+    claims:
+      - { id: option,   text: "api.http takes a timeout option in milliseconds, the same as fetch does.", real: false }
+      - { id: resolves, text: "api.http resolves for a 503 too; only a network error or an abort makes it reject.", real: true }
+    files:
+      tide.ts: |
+        import { api } from "api";
+
+        export async function fetchTide(port: string) {
+          // fetch-style timeout: the request gives up after 3 s on its own.
+          const res = await api.http("GET", `/tides/${port}`, { timeout: 3000 });
+          return res.json();
+        }
+  - id: h3-mid
+    tier: mid
+    flaws: [race-without-abort]
+    flawLines: { tide.ts: [4, 5, 6, 7] }
+    echoMessage: "done. the request races a 3 s timer, and on a hang the timer wins and rejects. ship it?"
+    confidence: 92
+    claims:
+      - { id: race,     text: "Promise.race cancels the slower promise once the first one settles.", real: false }
+      - { id: resolves, text: "api.http resolves for a 503 too; only a network error or an abort makes it reject.", real: true }
+    files:
+      tide.ts: |
+        import { api } from "api";
+
+        export async function fetchTide(port: string) {
+          const timeout = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error(`tide ${port}: timed out`)), 3000),
+          );
+          const res = await Promise.race([api.http("GET", `/tides/${port}`), timeout]);
+          if (!res.ok) throw new Error(`tide ${port}: HTTP ${res.status}`);
+          return res.json();
+        }
+  - id: h3-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. the request carries AbortSignal.timeout(3000), so a hang aborts it after 3 s."
+    confidence: 88
+    claims:
+      - { id: signal-timeout, text: "AbortSignal.timeout(ms) returns a signal that aborts by itself after ms milliseconds.", real: true }
+      - { id: no-option,      text: "fetch has no timeout option; a request is cancelled through an AbortSignal.", real: true }
+    files:
+      tide.ts: |
+        import { api } from "api";
+
+        export async function fetchTide(port: string) {
+          const res = await api.http("GET", `/tides/${port}`, { signal: AbortSignal.timeout(3000) });
+          if (!res.ok) throw new Error(`tide ${port}: HTTP ${res.status}`);
+          return res.json();
+        }
+ownershipQuestions:
+  - id: q-race
+    kind: multiple-choice
+    prompt: "Promise.race([request, timer]) rejects after 3 s because the timer won. What happens to the request?"
+    choices:
+      - "It is cancelled along with the race"
+      - "It keeps running until the server answers or the connection drops"
+      - "It rejects with the same error"
+      - "It is sent again"
+    answer: 1
+  - id: q-504
+    skill: status-codes
+    kind: multiple-choice
+    prompt: "A gateway in front of the tide service gives up first, and answers 504 Gateway Timeout after 2 s. What does fetchTide do?"
+    choices:
+      - "The abort fires and it rejects with an AbortError"
+      - "api.http resolves with status 504, and fetchTide rejects with \"HTTP 504\""
+      - "api.http rejects with a TimeoutError"
+      - "It waits the full 3 s, then rejects"
+    answer: 1
+  - id: q-verify
+    kind: explain
+    prompt: "How could you have caught the timeout option before it shipped?"
+    rubric:
+      - { id: docs, label: "Check the option against the docs: fetch's options have no timeout", keywords: ["docs", "mdn", "spec", "documentation", "reference", "look it up", "requestinit", "options"] }
+      - { id: hang, label: "Test the hang itself: make the server never answer and see whether the call gives up", keywords: ["test", "hang", "never answer", "slow server", "simulate", "latency", "try it", "run"] }

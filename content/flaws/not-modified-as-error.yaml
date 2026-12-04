@@ -1,0 +1,12 @@
+id: not-modified-as-error
+category: status-handling
+title: treats 304 Not Modified as a failure
+explanation: >-
+  A 304 means "what you have is still current", but it isn't in 200-299, so res.ok is false.
+  Code that throws on !res.ok turns every successful revalidation into an error, right after
+  the cache expires.
+incident: "Every minute, on the minute, the rates screen showed \"rates: HTTP 304\" and went blank."
+mutation: { kind: remove, text: "if (res.status === 304 && cache) {" }
+defaultDelayMissions: 1
+detectorTests:
+  - keeps the cached rates on 304 Not Modified

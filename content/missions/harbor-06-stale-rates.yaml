@@ -1,0 +1,363 @@
+id: h6-stale-rates
+district: harbor
+sortOrder: 6
+skills: [safe-retries]
+type: assisted
+title: Yesterday's Rates
+objective: >-
+  The rates screen stays fast with a cache, and a rate you just changed shows up straight away.
+spec:
+  context: >-
+    Berth rates rarely change, so the rates screen keeps them in memory. The rates API sends
+    Cache-Control: max-age=60 and an ETag with every answer. On Monday the harbor master raised
+    berth 4's rate, saved it, and the screen still showed the old price for a minute. She saved
+    it twice more before she believed it had worked.
+  stages: [requirements, design, implementation, review, testing]
+  requirements:
+    - id: R1
+      when: getRates is called for the first time
+      then: it sends GET /rates and resolves with the parsed rates
+    - id: R2
+      given: the last answer is younger than its Cache-Control max-age
+      when: getRates is called
+      then: it resolves with the rates in memory and sends no request
+    - id: R3
+      stage: design
+      given: the rates in memory are older than max-age
+      when: getRates is called
+      then: it sends GET /rates with If-None-Match set to the stored ETag; on 304 Not Modified it keeps the rates in memory and starts a new max-age window, and on 200 it replaces them
+    - id: R4
+      stage: design
+      given: setRate(berth, price) has resolved
+      when: getRates is called next
+      then: the rates it resolves with include the new price
+    - id: R5
+      given: any other status outside 200-299
+      when: getRates or setRate settles
+      then: it rejects with an Error that names the status
+  constraints:
+    - 'setRate sends PUT /rates/<berth> with the JSON body { "price": n }.'
+    - 'Read the time with Date.now(). max-age is in seconds.'
+    - 'createRatesClient() keeps its signature; each client has its own cache.'
+  nonGoals:
+    - Sharing one in-flight request between callers (The Loop covered it).
+    - Keeping the cache across page reloads.
+hints:
+  - "res.ok is true for 200-299. Is 304 in that range?"
+  - "Inside the max-age window, getRates doesn't ask the server at all. So who tells it the rate changed?"
+echoWhy:
+  - "the cache revalidates with the etag, so it can't go stale."
+  - "setRate doesn't need to touch the cache. the server is the source of truth."
+  - "a 304 isn't ok, so it's treated like any other failure. consistent."
+starterFiles:
+  rates.ts: |
+    import { api } from "api";
+
+    export type Rates = Record<string, number>;
+
+    // Keep the rates in memory for the answer's max-age; after that,
+    // revalidate with If-None-Match. A rate you set shows up at once.
+    export function createRatesClient() {
+      async function getRates(): Promise<Rates> {
+        const res = await api.http("GET", "/rates");
+        if (!res.ok) throw new Error(`rates: HTTP ${res.status}`);
+        return res.json();
+      }
+
+      async function setRate(berth: string, price: number): Promise<void> {
+        const res = await api.http("PUT", `/rates/${berth}`, {
+          body: JSON.stringify({ price }),
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!res.ok) throw new Error(`rate ${berth}: HTTP ${res.status}`);
+      }
+
+      return { getRates, setRate };
+    }
+solutionFiles:
+  rates.ts: |
+    import { api } from "api";
+
+    export type Rates = Record<string, number>;
+    type Cached = { rates: Rates; etag: string | null; freshUntil: number };
+
+    const maxAgeMs = (cacheControl: string | null) => Number(/max-age=(\d+)/.exec(cacheControl ?? "")?.[1] ?? 0) * 1000;
+
+    export function createRatesClient() {
+      let cache: Cached | null = null;
+
+      async function getRates(): Promise<Rates> {
+        if (cache && Date.now() < cache.freshUntil) return cache.rates;
+        const res = await api.http("GET", "/rates", { headers: cache?.etag ? { "If-None-Match": cache.etag } : {} });
+        if (res.status === 304 && cache) {
+          cache.freshUntil = Date.now() + maxAgeMs(res.headers.get("cache-control"));
+          return cache.rates;
+        }
+        if (!res.ok) throw new Error(`rates: HTTP ${res.status}`);
+        const rates: Rates = await res.json();
+        cache = { rates, etag: res.headers.get("etag"), freshUntil: Date.now() + maxAgeMs(res.headers.get("cache-control")) };
+        return rates;
+      }
+
+      async function setRate(berth: string, price: number): Promise<void> {
+        const res = await api.http("PUT", `/rates/${berth}`, {
+          body: JSON.stringify({ price }),
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!res.ok) throw new Error(`rate ${berth}: HTTP ${res.status}`);
+        cache = null;
+      }
+
+      return { getRates, setRate };
+    }
+tests:
+  rates.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { createRatesClient } from "./rates";
+
+    // The rates API: answers with an ETag and max-age=60, and 304 when the ETag still matches.
+    function ratesServer() {
+      const rates: Record<string, number> = { "4": 120, "5": 90 };
+      let version = 1;
+      const headers = () => ({ ETag: `"v${version}"`, "Cache-Control": "max-age=60" });
+      api.route("GET /rates", (req) =>
+        req.headers["if-none-match"] === `"v${version}"` ? { status: 304, headers: headers() } : { status: 200, body: { ...rates }, headers: headers() },
+      );
+      for (const berth of Object.keys(rates))
+        api.route(`PUT /rates/${berth}`, (req) => {
+          rates[berth] = JSON.parse(req.body!).price;
+          version++;
+          return { status: 204 };
+        });
+    }
+
+    describe("createRatesClient", () => {
+      it("loads the rates", async () => {
+        api.reset();
+        ratesServer();
+        await expect(createRatesClient().getRates()).resolves.toEqual({ "4": 120, "5": 90 });
+        expect(api.requests.length).toBe(1);
+      });
+
+      it("serves a second call from memory while fresh", async () => {
+        api.reset();
+        ratesServer();
+        const client = createRatesClient();
+        await client.getRates();
+        await expect(client.getRates()).resolves.toEqual({ "4": 120, "5": 90 });
+        expect(api.requests.length).toBe(1);
+      });
+    });
+detectors:
+  rates.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { createRatesClient } from "./rates";
+
+    function ratesServer() {
+      const rates: Record<string, number> = { "4": 120, "5": 90 };
+      let version = 1;
+      const headers = () => ({ ETag: `"v${version}"`, "Cache-Control": "max-age=60" });
+      api.route("GET /rates", (req) =>
+        req.headers["if-none-match"] === `"v${version}"` ? { status: 304, headers: headers() } : { status: 200, body: { ...rates }, headers: headers() },
+      );
+      for (const berth of Object.keys(rates))
+        api.route(`PUT /rates/${berth}`, (req) => {
+          rates[berth] = JSON.parse(req.body!).price;
+          version++;
+          return { status: 204 };
+        });
+      return { changeElsewhere: (berth: string, price: number) => ((rates[berth] = price), version++) };
+    }
+    // Move the clock forward without waiting.
+    async function later<T>(ms: number, fn: () => Promise<T>): Promise<T> {
+      const realNow = Date.now;
+      Date.now = () => realNow() + ms;
+      try {
+        return await fn();
+      } finally {
+        Date.now = realNow;
+      }
+    }
+
+    describe("createRatesClient", () => {
+      it("shows the new rate right after setRate", async () => {
+        api.reset();
+        ratesServer();
+        const client = createRatesClient();
+        await client.getRates();
+        await client.setRate("4", 150);
+        await expect(client.getRates()).resolves.toEqual({ "4": 150, "5": 90 });
+      });
+
+      it("keeps the cached rates on 304 Not Modified", async () => {
+        api.reset();
+        ratesServer();
+        const client = createRatesClient();
+        await client.getRates();
+        await expect(later(61_000, () => client.getRates())).resolves.toEqual({ "4": 120, "5": 90 });
+        expect(api.requests[1]!.headers["if-none-match"]).toBe('"v1"');
+        expect(api.requests[1]!.status).toBe(304);
+      });
+
+      it("picks up a change made elsewhere once max-age has passed", async () => {
+        api.reset();
+        const server = ratesServer();
+        const client = createRatesClient();
+        await client.getRates();
+        server.changeElsewhere("5", 95);
+        await expect(client.getRates()).resolves.toEqual({ "4": 120, "5": 90 });
+        await expect(later(61_000, () => client.getRates())).resolves.toEqual({ "4": 120, "5": 95 });
+      });
+    });
+briefRubric:
+  - { id: fresh,      label: "Serves from memory while max-age says it's fresh",     keywords: ["max-age", "fresh", "cache-control", "in memory", "no request", "60 s", "seconds"] }
+  - { id: revalidate, label: "Revalidates with If-None-Match and handles 304",      keywords: ["etag", "if-none-match", "304", "not modified", "revalidat", "conditional"] }
+  - { id: write,      label: "A write drops or updates the cache",                  keywords: ["after setrate", "invalidat", "clear the cache", "drop the cache", "own write", "stale", "update the cache"] }
+  - { id: errors,     label: "Errors name their status",                            keywords: ["status", "error", "res.ok", "reject"] }
+patchVariants:
+  - id: h6-low
+    tier: low
+    flaws: [not-modified-as-error, stale-after-write]
+    flawLines: { rates.ts: [14, 25, 26] }
+    echoMessage: "done. rates are cached for max-age, then revalidated with the etag; anything that isn't ok throws, so errors never get cached. ship it?"
+    files:
+      rates.ts: |
+        import { api } from "api";
+
+        export type Rates = Record<string, number>;
+        type Cached = { rates: Rates; etag: string | null; freshUntil: number };
+
+        const maxAgeMs = (cacheControl: string | null) => Number(/max-age=(\d+)/.exec(cacheControl ?? "")?.[1] ?? 0) * 1000;
+
+        export function createRatesClient() {
+          let cache: Cached | null = null;
+
+          async function getRates(): Promise<Rates> {
+            if (cache && Date.now() < cache.freshUntil) return cache.rates;
+            const res = await api.http("GET", "/rates", { headers: cache?.etag ? { "If-None-Match": cache.etag } : {} });
+            if (!res.ok) throw new Error(`rates: HTTP ${res.status}`);
+            const rates: Rates = await res.json();
+            cache = { rates, etag: res.headers.get("etag"), freshUntil: Date.now() + maxAgeMs(res.headers.get("cache-control")) };
+            return rates;
+          }
+
+          async function setRate(berth: string, price: number): Promise<void> {
+            const res = await api.http("PUT", `/rates/${berth}`, {
+              body: JSON.stringify({ price }),
+              headers: { "Content-Type": "application/json" },
+            });
+            if (!res.ok) throw new Error(`rate ${berth}: HTTP ${res.status}`);
+          }
+
+          return { getRates, setRate };
+        }
+  - id: h6-mid
+    tier: mid
+    flaws: [stale-after-write]
+    flawLines: { rates.ts: [30] }
+    echoMessage: "done. max-age caching with etag revalidation, and a 304 keeps what we have. the server stays the source of truth. ship it?"
+    files:
+      rates.ts: |
+        import { api } from "api";
+
+        export type Rates = Record<string, number>;
+        type Cached = { rates: Rates; etag: string | null; freshUntil: number };
+
+        const maxAgeMs = (cacheControl: string | null) => Number(/max-age=(\d+)/.exec(cacheControl ?? "")?.[1] ?? 0) * 1000;
+
+        export function createRatesClient() {
+          let cache: Cached | null = null;
+
+          async function getRates(): Promise<Rates> {
+            if (cache && Date.now() < cache.freshUntil) return cache.rates;
+            const res = await api.http("GET", "/rates", { headers: cache?.etag ? { "If-None-Match": cache.etag } : {} });
+            if (res.status === 304 && cache) {
+              cache.freshUntil = Date.now() + maxAgeMs(res.headers.get("cache-control"));
+              return cache.rates;
+            }
+            if (!res.ok) throw new Error(`rates: HTTP ${res.status}`);
+            const rates: Rates = await res.json();
+            cache = { rates, etag: res.headers.get("etag"), freshUntil: Date.now() + maxAgeMs(res.headers.get("cache-control")) };
+            return rates;
+          }
+
+          async function setRate(berth: string, price: number): Promise<void> {
+            const res = await api.http("PUT", `/rates/${berth}`, {
+              body: JSON.stringify({ price }),
+              headers: { "Content-Type": "application/json" },
+            });
+            if (!res.ok) throw new Error(`rate ${berth}: HTTP ${res.status}`);
+            // The next revalidation picks the new rate up through the ETag.
+          }
+
+          return { getRates, setRate };
+        }
+  - id: h6-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. fresh for max-age, then revalidated with the etag; a 304 keeps the cache and setRate clears it."
+    files:
+      rates.ts: |
+        import { api } from "api";
+
+        export type Rates = Record<string, number>;
+        type Cached = { rates: Rates; etag: string | null; freshUntil: number };
+
+        const maxAgeMs = (cacheControl: string | null) => Number(/max-age=(\d+)/.exec(cacheControl ?? "")?.[1] ?? 0) * 1000;
+
+        export function createRatesClient() {
+          let cache: Cached | null = null;
+
+          async function getRates(): Promise<Rates> {
+            if (cache && Date.now() < cache.freshUntil) return cache.rates;
+            const res = await api.http("GET", "/rates", { headers: cache?.etag ? { "If-None-Match": cache.etag } : {} });
+            if (res.status === 304 && cache) {
+              cache.freshUntil = Date.now() + maxAgeMs(res.headers.get("cache-control"));
+              return cache.rates;
+            }
+            if (!res.ok) throw new Error(`rates: HTTP ${res.status}`);
+            const rates: Rates = await res.json();
+            cache = { rates, etag: res.headers.get("etag"), freshUntil: Date.now() + maxAgeMs(res.headers.get("cache-control")) };
+            return rates;
+          }
+
+          async function setRate(berth: string, price: number): Promise<void> {
+            const res = await api.http("PUT", `/rates/${berth}`, {
+              body: JSON.stringify({ price }),
+              headers: { "Content-Type": "application/json" },
+            });
+            if (!res.ok) throw new Error(`rate ${berth}: HTTP ${res.status}`);
+            cache = null;
+          }
+
+          return { getRates, setRate };
+        }
+ownershipQuestions:
+  - id: q-put
+    skill: safe-retries
+    kind: multiple-choice
+    prompt: "setRate's PUT /rates/4 with { price: 150 } times out. Is it safe to send it again?"
+    choices:
+      - "No: never repeat a write"
+      - "Yes: a PUT sets the rate to the same value, so twice has the same effect as once"
+      - "Only with an Idempotency-Key"
+      - "Only if the first attempt answered 503"
+    answer: 1
+  - id: q-304
+    kind: multiple-choice
+    prompt: "Why does `if (!res.ok) throw` break revalidation?"
+    choices:
+      - "304 isn't in 200-299, so ok is false for Not Modified"
+      - "A 304 carries a JSON body that can't be parsed"
+      - "ok is undefined on revalidated answers"
+      - "Servers never send 304 to a client that has a cache"
+    answer: 0
+  - id: q-stale
+    kind: explain
+    prompt: "getRates revalidates with the ETag. Why must setRate still drop the cache?"
+    rubric:
+      - { id: no-request, label: "Inside the max-age window getRates sends no request at all, so nothing revalidates", keywords: ["no request", "doesn't ask", "does not ask", "max-age", "window", "fresh", "60", "memory"] }
+      - { id: knows,      label: "The client knows it just changed the data; a user expects to see their own write", keywords: ["own write", "just changed", "knows", "read your", "user expects", "saved", "see the change"] }

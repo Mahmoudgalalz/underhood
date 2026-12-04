@@ -1,0 +1,12 @@
+id: counted-pages
+category: other
+title: counts pages instead of following next
+explanation: >-
+  The server decides how pages are addressed and hands out each next path. Building
+  ?page=1, 2, 3 yourself works only until the API switches to cursors, or rows move between
+  pages while you walk them.
+incident: "The yard API moved to cursors overnight. The customs report failed on page one for every yard."
+mutation: { kind: replace, from: "path = page.next;", to: "path = page.next && `/yards/${yard}/containers?page=${++n}`;" }
+defaultDelayMissions: 2
+detectorTests:
+  - follows the next link the server gives

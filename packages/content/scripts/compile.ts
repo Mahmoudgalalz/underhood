@@ -36,7 +36,18 @@ const flaws = yamls("flaws").map((f) => load<Flaw>(f, flawSchema)).filter(Boolea
 const docs = load<ReturnType<typeof docsFile.parse>>(join(root, "docs.yaml"), docsFile);
 const learningCheck = load<LearningCheck>(join(root, "learning-check.yaml"), learningCheckFile);
 const badges = load<{ badges: Badge[] }>(join(root, "badges.yaml"), badgesFile)?.badges ?? [];
-const missions = (yamls("missions").map((f) => load<Mission>(f, missionSchema)).filter(Boolean) as Mission[]).sort((a, b) => a.sortOrder - b.sortOrder);
+// Global play order: by district (district.yaml sortOrder), then by the mission's sortOrder inside
+// it. sortOrder is the number shown in its district; only the guest intro has sortOrder 0.
+const districtRank = (id: string) => world?.districts.find((d) => d.id === id)?.sortOrder ?? 99;
+const missions = (yamls("missions").map((f) => load<Mission>(f, missionSchema)).filter(Boolean) as Mission[]).sort(
+  (a, b) => districtRank(a.district) - districtRank(b.district) || a.sortOrder - b.sortOrder,
+);
+const introCount = missions.filter((m) => m.sortOrder === 0).length;
+if (introCount !== 1) errors.push(`missions: exactly one mission must have sortOrder 0 (the guest intro), found ${introCount}`);
+for (const d of world?.districts ?? []) {
+  const orders = missions.filter((m) => m.district === d.id).map((m) => m.sortOrder);
+  for (const o of orders.filter((o, i) => orders.indexOf(o) !== i)) errors.push(`${d.id}: two missions with sortOrder ${o}`);
+}
 
 // ---- Cross-reference / content check ----
 const flawById = new Map(flaws.map((f) => [f.id, f]));
@@ -44,6 +55,8 @@ const namesIn = (files: Record<string, string>) => new Set([...Object.values(fil
 const testNames = (m: Mission) => namesIn(m.detectors);
 for (const m of missions) {
   if (world && !world.districts.some((d) => d.id === m.district)) errors.push(`${m.id}: unknown district ${m.district}`);
+  m.categories ??= world?.districts.find((d) => d.id === m.district)?.categories;
+  if (!m.categories) errors.push(`${m.id}: no Reject categories (give the mission or its district a categories list)`);
   for (const v of m.patchVariants)
     for (const [file, lines] of Object.entries(v.flawLines)) {
       const n = (v.files[file] ?? "").split("\n").length;
@@ -70,6 +83,7 @@ for (const m of missions) {
       if (!flaw) { errors.push(`${m.id}/${v.id}: unknown flaw ${fid}`); continue; }
       if (!flaw.detectorTests.some((t) => names.has(t)))
         errors.push(`${m.id}/${v.id}: flaw ${fid} has no detector test in this mission's detectors (expects one of: ${flaw.detectorTests.join(", ")})`);
+      if (!m.categories?.includes(flaw.category)) errors.push(`${m.id}/${v.id}: flaw ${fid} is category ${flaw.category}, which this mission doesn't offer on Reject (its categories, or its district's in district.yaml)`);
       if (flaw.category === "wrong-api" && m.type === "hunt" && !v.claims.some((c) => !c.real))
         errors.push(`${m.id}/${v.id}: carries ${fid} but no false claim to catch in Verify`);
     }
@@ -78,7 +92,7 @@ for (const m of missions) {
 // Every license needs a later mission where holding it saves a step (a delegatable question).
 for (const l of world?.licenses ?? []) {
   const proof = missions.find((m) => m.id === l.proofMission);
-  const later = missions.filter((m) => proof && m.sortOrder > proof.sortOrder && m.ownershipQuestions.some((q) => q.skill === l.id));
+  const later = missions.filter((m) => proof && missions.indexOf(m) > missions.indexOf(proof) && m.ownershipQuestions.some((q) => q.skill === l.id));
   if (!later.length) errors.push(`license ${l.id}: no later mission has a question it delegates`);
 }
 

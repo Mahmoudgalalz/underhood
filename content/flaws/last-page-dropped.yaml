@@ -1,0 +1,11 @@
+id: last-page-dropped
+category: other
+title: drops the last page
+explanation: >-
+  The loop collects a page's items only when that page has a next. The last page has none, so
+  its items are fetched and thrown away, and a yard that fits on one page comes back empty.
+incident: "The customs report was short by the last page of every yard. A container sailed unchecked."
+mutation: { kind: replace, from: "all.push(...page.items);\n    path = page.next;", to: "path = page.next;\n    if (path) all.push(...page.items);" }
+defaultDelayMissions: 1
+detectorTests:
+  - includes the last page

@@ -1,0 +1,11 @@
+id: json-on-empty-body
+category: status-handling
+title: parses a body that isn't there
+explanation: >-
+  A 204 No Content answer has no body by definition, so res.json() rejects with "Unexpected end
+  of JSON input". The request worked, but the caller sees it fail.
+incident: "Cancelling a crane booking showed an error screen, so dispatchers cancelled again. The second cancel hit a booking that no longer existed."
+mutation: { kind: remove, text: "if (res.status === 204) return null;" }
+defaultDelayMissions: 1
+detectorTests:
+  - resolves null for 204 No Content

@@ -1,0 +1,318 @@
+id: h5-safe-to-repeat
+district: harbor
+sortOrder: 5
+skills: [status-codes]
+type: outage
+title: Safe to Repeat
+license: safe-retries
+objective: >-
+  Requests ride out a flaky load balancer, and no payment is ever sent twice by accident.
+spec:
+  context: >-
+    The harbor's berth and payment APIs sit behind a load balancer that answers 503 for a few
+    seconds now and then. Every caller goes through send. Retrying a GET is harmless. Last week a
+    retried POST /payments charged a shipping line twice for the same berth. Echo goes offline
+    partway through this shift, so you'll finish the job.
+  stages: [design, implementation, testing, operations]
+  requirements:
+    - id: R1
+      given: the answer is 2xx, or a 4xx other than 429
+      when: send resolves
+      then: it resolves with that response straight away, without retrying
+    - id: R2
+      given: a GET, HEAD, PUT or DELETE gets a 5xx or a 429
+      when: send handles it
+      then: it retries up to 3 times, waiting min(1000, 100 × 2^n) ms before retry n, then resolves with the last response
+    - id: R3
+      given: a POST or PATCH
+      when: it gets a 5xx or a 429
+      then: it is retried only if its headers carry an Idempotency-Key; otherwise send resolves with the first response
+    - id: R4
+      given: the connection drops (api.http rejects)
+      when: send handles it
+      then: the same rules decide whether to retry, and when it can't, send rejects with that error
+  constraints:
+    - 'Waiting is done with api.sleep(ms).'
+    - 'Callers spell the header exactly Idempotency-Key, and send the same key on every attempt.'
+    - 'send(method, path, init) keeps its signature and resolves with the response, like api.http.'
+  nonGoals:
+    - Honouring Retry-After.
+    - Jitter (The Loop covered it).
+    - A circuit breaker.
+hints:
+  - "Two questions before every retry: is this answer worth retrying, and is this request safe to send twice?"
+  - "A 404 will still be a 404 in 100 ms. A 503 might not be."
+echoWhy:
+  - "a failed request didn't do anything, so sending it again is always safe."
+  - "retrying every non-ok answer is the simplest rule, and simple is reliable."
+  - "the gateway is flaky for everyone, posts included. they need retries most."
+starterFiles:
+  send.ts: |
+    import { api } from "api";
+
+    type Init = { body?: string; headers?: Record<string, string> };
+
+    // Send a request through the flaky load balancer. Retry 5xx, 429
+    // and dropped connections up to 3 times with capped backoff, but
+    // only when repeating the request is safe. Wait with api.sleep(ms).
+    export async function send(method: string, path: string, init: Init = {}) {
+      return api.http(method, path, init);
+    }
+solutionFiles:
+  send.ts: |
+    import { api } from "api";
+
+    type Init = { body?: string; headers?: Record<string, string> };
+    const SAFE = ["GET", "HEAD", "PUT", "DELETE"];
+    const retryable = (status: number) => status >= 500 || status === 429;
+
+    export async function send(method: string, path: string, init: Init = {}) {
+      const canRetry = SAFE.includes(method.toUpperCase()) || Boolean(init.headers?.["Idempotency-Key"]);
+      for (let attempt = 0; ; attempt++) {
+        const last = !canRetry || attempt >= 3;
+        try {
+          const res = await api.http(method, path, init);
+          if (last || !retryable(res.status)) return res;
+        } catch (err) {
+          if (last) throw err;
+        }
+        await api.sleep(Math.min(1000, 100 * 2 ** attempt));
+      }
+    }
+tests:
+  send.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { api } from "api";
+    import { send } from "./send";
+
+    function recordWaits() {
+      const sleep = vi.fn(api.sleep);
+      api.sleep = sleep;
+      return () => sleep.mock.calls.map((c) => c[0]);
+    }
+
+    describe("send", () => {
+      it("returns a good answer straight away", async () => {
+        api.reset();
+        api.route("GET /berths", { status: 200, body: ["4", "5"] });
+        const res = await send("GET", "/berths");
+        expect(res.status).toBe(200);
+        expect(api.requests.length).toBe(1);
+      });
+
+      it("retries a GET through a brief 503", async () => {
+        api.reset();
+        api.route("GET /berths", [{ status: 503 }, { status: 503 }, { status: 200, body: ["4"] }]);
+        const res = await send("GET", "/berths");
+        expect(res.status).toBe(200);
+        expect(api.requests.length).toBe(3);
+      });
+
+      it("gives up after 3 retries with growing waits", async () => {
+        api.reset();
+        api.route("GET /berths", { status: 503 });
+        const waits = recordWaits();
+        const res = await send("GET", "/berths");
+        expect(res.status).toBe(503);
+        expect(api.requests.length).toBe(4);
+        expect(waits()).toEqual([100, 200, 400]);
+      });
+    });
+detectors:
+  send.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { send } from "./send";
+
+    const payment = JSON.stringify({ berth: "4", amount: 1200 });
+
+    describe("send", () => {
+      it("never repeats a POST without an idempotency key", async () => {
+        api.reset();
+        api.route("POST /payments", [{ status: 503 }, { status: 201, body: { id: "p1" } }]);
+        const res = await send("POST", "/payments", { body: payment });
+        expect(res.status).toBe(503);
+        expect(api.requests.length).toBe(1);
+      });
+
+      it("does not retry a client error", async () => {
+        api.reset();
+        api.route("GET /berths/99", { status: 404, body: { error: "no berth 99" } });
+        const res = await send("GET", "/berths/99");
+        expect(res.status).toBe(404);
+        expect(api.requests.length).toBe(1);
+      });
+
+      it("retries a POST that carries an idempotency key", async () => {
+        api.reset();
+        api.route("POST /payments", [{ status: 503 }, { status: 201, body: { id: "p1" } }]);
+        const headers = { "Idempotency-Key": "pay-berth4-0412" };
+        const res = await send("POST", "/payments", { body: payment, headers });
+        expect(res.status).toBe(201);
+        expect(api.requests.map((r) => r.headers["idempotency-key"])).toEqual(["pay-berth4-0412", "pay-berth4-0412"]);
+      });
+
+      it("retries a dropped connection on a GET", async () => {
+        api.reset();
+        api.route("GET /berths", [{ networkError: true }, { status: 200, body: ["4"] }]);
+        const res = await send("GET", "/berths");
+        expect(res.status).toBe(200);
+        expect(api.requests.length).toBe(2);
+      });
+    });
+briefRubric:
+  - { id: which-status, label: "Retries only 5xx and 429, never other 4xx",         keywords: ["5xx", "503", "429", "server error", "not 4xx", "client error", "404", "400"] }
+  - { id: which-method, label: "Retries only methods that are safe to repeat",      keywords: ["idempotent", "get", "put", "delete", "safe", "not post", "post", "method"] }
+  - { id: key,          label: "Retries a POST only with an Idempotency-Key",       keywords: ["idempotency-key", "idempotency key", "dedupe", "same key", "key"] }
+  - { id: backoff,      label: "Backs off, with a cap and a retry limit",           keywords: ["backoff", "cap", "limit", "3 retries", "three", "wait", "exponential", "max"] }
+patchVariants:
+  - id: h5-low
+    tier: low
+    flaws: [retry-any-method, retry-client-error]
+    flawLines: { send.ts: [9] }
+    echoMessage: "on it. any answer that isn't ok gets up to 3 retries with capped backoff, every method, so nothing gets lost— [signal lost]"
+    delivered:
+      send.ts: |
+        import { api } from "api";
+
+        type Init = { body?: string; headers?: Record<string, string> };
+
+        export async function send(method: string, path: string, init: Init = {}) {
+          const res = await api.http(method, path, init);
+          if (res.ok) return res;
+          // [echo went offline here]
+          return res;
+        }
+    files:
+      send.ts: |
+        import { api } from "api";
+
+        type Init = { body?: string; headers?: Record<string, string> };
+
+        export async function send(method: string, path: string, init: Init = {}) {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              const res = await api.http(method, path, init);
+              if (res.ok || attempt >= 3) return res;
+            } catch (err) {
+              if (attempt >= 3) throw err;
+            }
+            await api.sleep(Math.min(1000, 100 * 2 ** attempt));
+          }
+        }
+  - id: h5-mid
+    tier: mid
+    flaws: [retry-any-method]
+    flawLines: { send.ts: [7, 10] }
+    echoMessage: "on it. 5xx, 429 and dropped connections get 3 retries with capped backoff; a 404 comes straight back— [signal lost]"
+    delivered:
+      send.ts: |
+        import { api } from "api";
+
+        type Init = { body?: string; headers?: Record<string, string> };
+        const retryable = (status: number) => status >= 500 || status === 429;
+
+        export async function send(method: string, path: string, init: Init = {}) {
+          const res = await api.http(method, path, init);
+          if (!retryable(res.status)) return res;
+          // [echo went offline here]
+          return res;
+        }
+    files:
+      send.ts: |
+        import { api } from "api";
+
+        type Init = { body?: string; headers?: Record<string, string> };
+        const retryable = (status: number) => status >= 500 || status === 429;
+
+        export async function send(method: string, path: string, init: Init = {}) {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              const res = await api.http(method, path, init);
+              if (attempt >= 3 || !retryable(res.status)) return res;
+            } catch (err) {
+              if (attempt >= 3) throw err;
+            }
+            await api.sleep(Math.min(1000, 100 * 2 ** attempt));
+          }
+        }
+  - id: h5-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "on it. only GET, HEAD, PUT, DELETE or a keyed POST get retried, only on 5xx, 429 or a dropped line, 3 times with capped— [signal lost]"
+    delivered:
+      send.ts: |
+        import { api } from "api";
+
+        type Init = { body?: string; headers?: Record<string, string> };
+        const SAFE = ["GET", "HEAD", "PUT", "DELETE"];
+        const retryable = (status: number) => status >= 500 || status === 429;
+
+        export async function send(method: string, path: string, init: Init = {}) {
+          const canRetry = SAFE.includes(method.toUpperCase()) || Boolean(init.headers?.["Idempotency-Key"]);
+          const res = await api.http(method, path, init);
+          if (!canRetry || !retryable(res.status)) return res;
+          // [echo went offline here]
+          return res;
+        }
+    files:
+      send.ts: |
+        import { api } from "api";
+
+        type Init = { body?: string; headers?: Record<string, string> };
+        const SAFE = ["GET", "HEAD", "PUT", "DELETE"];
+        const retryable = (status: number) => status >= 500 || status === 429;
+
+        export async function send(method: string, path: string, init: Init = {}) {
+          const canRetry = SAFE.includes(method.toUpperCase()) || Boolean(init.headers?.["Idempotency-Key"]);
+          for (let attempt = 0; ; attempt++) {
+            const last = !canRetry || attempt >= 3;
+            try {
+              const res = await api.http(method, path, init);
+              if (last || !retryable(res.status)) return res;
+            } catch (err) {
+              if (last) throw err;
+            }
+            await api.sleep(Math.min(1000, 100 * 2 ** attempt));
+          }
+        }
+ownershipQuestions:
+  - id: q-safe
+    kind: multiple-choice
+    prompt: "Which request is safe to send again after a timeout, with no idempotency key?"
+    choices:
+      - "POST /payments with { amount: 1200 }"
+      - "PATCH /accounts/7 with { add: 50 }"
+      - "PUT /berths/4 with the full booking"
+      - "POST /bookings with a new booking"
+    answer: 2
+  - id: q-status
+    skill: status-codes
+    kind: multiple-choice
+    prompt: "Which answer is worth retrying?"
+    choices:
+      - "400 Bad Request"
+      - "404 Not Found"
+      - "409 Conflict"
+      - "503 Service Unavailable"
+    answer: 3
+  - id: q-key
+    kind: explain
+    prompt: "A POST /payments times out. Did the payment happen? And how does an Idempotency-Key make a retry safe?"
+    rubric:
+      - { id: unknown, label: "You can't tell: the server may have charged the card and only the answer was lost", keywords: ["don't know", "do not know", "unknown", "maybe", "might", "may have", "can't tell", "cannot tell", "lost", "answer"] }
+      - { id: dedupe,  label: "The server remembers the key and returns the first result instead of charging again", keywords: ["remember", "same key", "dedup", "duplicate", "first result", "once", "already", "stores"] }
+      - { id: same,    label: "The client must send the same key on every attempt", keywords: ["same key", "every attempt", "each retry", "reuse", "not a new key"] }
+  - id: q-postmortem
+    kind: write
+    artifact: postmortem
+    prompt: >-
+      Write the short postmortem for last week's double charge: the shipping line paid twice for
+      berth 4 after a POST /payments was retried through a 503.
+    scaffold: [What happened, Why, What we changed, What we'll watch]
+    rubric:
+      - { id: what,    label: "What happened, in plain terms (a retried POST charged twice)",              stage: operations, keywords: ["twice", "double", "retried", "retry", "charged", "post"] }
+      - { id: why,     label: "Why: POST isn't idempotent, and a 503 or timeout doesn't prove nothing happened", stage: operations, keywords: ["idempotent", "not safe", "503", "timeout", "already processed", "may have"] }
+      - { id: change,  label: "The fix: only safe methods or keyed POSTs are retried, only on 5xx/429",        stage: operations, keywords: ["idempotency-key", "idempotency key", "only retry", "safe methods", "get", "5xx", "429"] }
+      - { id: watch,   label: "How we'd notice it again (alerts on duplicate payments, retry rates)",          stage: operations, keywords: ["alert", "monitor", "dashboard", "metric", "duplicate", "watch", "retry rate"] }

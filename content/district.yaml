@@ -1,7 +1,10 @@
+# Districts are played in sortOrder: The Core first, then The Loop, then The Harbor. A district's
+# first mission opens when the previous open district's last mission is passed.
+# `categories`: the flaw types offered when a player rejects a patch in that district.
 districts:
-  - { id: core,   name: The Core,   sortOrder: 0, isOpen: false, subject: "Memory, references and the cost of a copy." }
-  - { id: loop,   name: The Loop,   sortOrder: 1, isOpen: true,  subject: "Async and the event loop in JavaScript and TypeScript." }
-  - { id: harbor, name: The Harbor, sortOrder: 2, isOpen: false, subject: "HTTP, servers and what happens on the wire." }
+  - { id: core,   name: The Core,   sortOrder: 0, isOpen: true,  subject: "Memory, references and the cost of a copy.", categories: [shared-mutation, shallow-copy, memory-leak, needless-copy, off-by-one, other] }
+  - { id: loop,   name: The Loop,   sortOrder: 1, isOpen: true,  subject: "Async and the event loop in JavaScript and TypeScript.", categories: [race-condition, missing-await, unhandled-rejection, off-by-one, wrong-api, other] }
+  - { id: harbor, name: The Harbor, sortOrder: 2, isOpen: true,  subject: "HTTP, servers and what happens on the wire.", categories: [status-handling, unsafe-retry, missing-timeout, stale-cache, wrong-api, other] }
   - { id: vault,  name: The Vault,  sortOrder: 3, isOpen: false, subject: "Data, transactions and consistency." }
   - { id: gate,   name: The Gate,   sortOrder: 4, isOpen: false, subject: "Auth, input and trust boundaries." }
   - { id: grid,   name: The Grid,   sortOrder: 5, isOpen: false, subject: "Rendering, state and the browser." }
@@ -9,3 +12,6 @@ licenses:
   - { id: event-loop-order,     name: Event loop order,     district: loop, proofMission: m1-order-of-things }
   - { id: promise-combinators,  name: Promise combinators,  district: loop, proofMission: m3-all-or-nothing }
   - { id: bounded-concurrency,  name: Bounded concurrency,  district: loop, proofMission: m5-rush-hour }
+  # ---- The Harbor ----
+  - { id: status-codes,         name: Status codes,         district: harbor, proofMission: h1-every-answer }
+  - { id: safe-retries,         name: Safe retries,         district: harbor, proofMission: h5-safe-to-repeat }
