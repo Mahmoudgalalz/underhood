@@ -238,7 +238,7 @@ function ExamScreen({ district, attempt, timersOff }: { district: string; attemp
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-[var(--uh-z-overlay)] flex h-14 items-center justify-between gap-6 border-b border-border-default bg-bg-base/95 px-6 backdrop-blur">
+      <header className="sticky top-0 z-[var(--uh-z-nav)] flex h-14 items-center justify-between gap-6 border-b border-border-default bg-bg-base/95 px-6 backdrop-blur">
         <div className="flex items-center gap-4">
           <Wordmark href={`/city/${district}`} />
           <span className="text-small text-text-secondary">Certification exam · {districts.find((d) => d.id === district)?.name}</span>
