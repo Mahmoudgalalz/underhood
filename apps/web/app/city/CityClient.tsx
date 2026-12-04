@@ -10,6 +10,7 @@ import { GuestReminder, IncidentBanner } from "@/components/city/Banners";
 import { DistrictWaitlist } from "@/components/city/DistrictWaitlist";
 import { LearningCheckCard } from "@/components/city/LearningCheck";
 import { SignInCard } from "@/components/auth/SignInCard";
+import { WeeklyChallengeCard } from "@/components/challenges/WeeklyChallengeCard";
 import { MISSION_TYPES } from "@/components/game/missionTypes";
 import { Modal } from "@/components/ui/Modal";
 import { buttonClass } from "@/components/ui/Button";
@@ -132,6 +133,7 @@ export function CityClient() {
               </Link>
             ))}
           </nav>
+          <WeeklyChallengeCard />
           {/* One tip at a time: the first-visit coach note, then the learning check. */}
           {coach ? (
             <div role="note" className="relative rounded-lg border border-echo-violet/70 bg-bg-surface p-4 motion-safe:animate-[uh-in_300ms_var(--ease-ui)]">

@@ -88,6 +88,10 @@ export type AnalyticsEvent =
   | "daily_answered"
   | "daily_shared"
   | "gauntlet_finished"
+  // challenge_viewed { challenge, kind, phase } · challenge_started { challenge, kind, attempt } · challenge_submitted { challenge, score, max, ms, over }
+  | "challenge_viewed"
+  | "challenge_started"
+  | "challenge_submitted"
   // drill_answered { correct, difficulty } · exam_started · exam_submitted { score, passed }
   | "drill_answered"
   | "exam_started"

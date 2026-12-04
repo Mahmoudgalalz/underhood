@@ -115,7 +115,7 @@ export function SettingsClient() {
 
         <Section title="Email">
           <p className="text-small text-text-secondary">
-            Both are off until you turn them on. Every email has a one-click way back here. We write to <span className="font-mono text-text-primary">{u.email}</span>.
+            Incident and on-call emails are off until you turn them on. Every email has a one-click way back here. We write to <span className="font-mono text-text-primary">{u.email}</span>.
           </p>
           <Toggle label="Email me when an incident fires in my city" hint="At most one email per incident." on={!!s.incidentEmail} onChange={(v) => setting("incidentEmail", v)} />
           <Toggle
@@ -123,6 +123,12 @@ export function SettingsClient() {
             hint="Once a week: a 2-minute trace built from patches you approved. Only while you've played in the last 30 days."
             on={!!s.onCallEmail}
             onChange={(v) => setting("onCallEmail", v)}
+          />
+          <Toggle
+            label="Weekly challenge emails"
+            hint="One email when a new weekly challenge opens. On unless you turn it off."
+            on={s.challengeEmail !== false}
+            onChange={(v) => setting("challengeEmail", v)}
           />
         </Section>
 

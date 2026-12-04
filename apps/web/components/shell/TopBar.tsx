@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { LogOut, Settings, User } from "lucide-react";
+import { LogOut, Settings, Shield, User } from "lucide-react";
 import { GATE_HINT, RANKS, type Rank } from "@underhood/game";
 import type { Me } from "@/lib/client/me";
 import { signOut } from "@/lib/client/auth";
@@ -18,16 +18,17 @@ export function TopBar({ me }: { me: Me | null }) {
       <Wordmark href={u ? "/city" : "/"} />
       {u ? (
         <div className="flex items-center gap-5">
-          <nav aria-label="Daily and timed modes" className="flex gap-4 text-small text-text-secondary max-md:hidden">
+          <nav aria-label="Daily, timed and weekly modes" className="flex gap-4 text-small text-text-secondary max-md:hidden">
             <Link href="/daily" className="hover:text-text-primary">Daily Diff</Link>
             <Link href="/gauntlet" className="hover:text-text-primary">Gauntlet</Link>
+            <Link href="/challenges" className="hover:text-text-primary">Challenges</Link>
           </nav>
           <RankChip rank={me?.level?.rank ?? u.rank} />
           {me?.level ? <LevelReadout xp={u.xp} level={me.level} /> : <XpReadout xp={u.xp} next={me?.nextRank ?? null} rank={u.rank} />}
           <span className="flex items-center gap-1.5 text-small text-text-secondary" aria-label={`${me?.licenses?.length ?? 0} licenses`}>
             <LicenseGlyph /> {me?.licenses?.length ?? 0}
           </span>
-          <AvatarMenu handle={u.handle} image={u.image} />
+          <AvatarMenu handle={u.handle} image={u.image} isAdmin={!!me?.isAdmin} />
         </div>
       ) : me ? (
         <Link href="/signin" className={buttonClass("secondary", "sm")}>
@@ -60,7 +61,7 @@ function LevelReadout({ xp, level: l }: { xp: number; level: NonNullable<Me["lev
   );
 }
 
-function AvatarMenu({ handle, image }: { handle: string | null; image: string | null }) {
+function AvatarMenu({ handle, image, isAdmin }: { handle: string | null; image: string | null; isAdmin: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -97,6 +98,11 @@ function AvatarMenu({ handle, image }: { handle: string | null; image: string | 
           <Link role="menuitem" href="/settings" className={item}>
             <Settings size={16} /> Settings
           </Link>
+          {isAdmin && (
+            <Link role="menuitem" href="/admin" className={item}>
+              <Shield size={16} /> Admin
+            </Link>
+          )}
           <button role="menuitem" className={item} onClick={() => void signOut()}>
             <LogOut size={16} /> Sign out
           </button>

@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   if (user instanceof Response) return user;
   const d = db();
   const id = user.id;
-  const [sessions, accounts, attempts, licenses, consequences, guestImports, badges, certificates, exams, daily, gauntlet, drills, reports, waitlist, districtWaitlist] =
+  const [sessions, accounts, attempts, licenses, consequences, guestImports, badges, certificates, exams, daily, gauntlet, drills, reports, waitlist, districtWaitlist, challengeEntries, emailSends] =
     await d.batch([
       d
         .select({ id: S.session.id, createdAt: S.session.createdAt, expiresAt: S.session.expiresAt, ipAddress: S.session.ipAddress, userAgent: S.session.userAgent })
@@ -40,6 +40,8 @@ export async function GET(req: Request) {
       d.select().from(S.reports).where(eq(S.reports.userId, id)),
       d.select().from(S.waitlist).where(eq(S.waitlist.email, user.email)),
       d.select().from(S.districtWaitlist).where(eq(S.districtWaitlist.email, user.email)),
+      d.select().from(S.challengeEntries).where(eq(S.challengeEntries.userId, id)),
+      d.select().from(S.emailSends).where(eq(S.emailSends.userId, id)),
     ]);
   const body = {
     exportedAt: new Date().toISOString(),
@@ -60,6 +62,8 @@ export async function GET(req: Request) {
     reports,
     waitlist,
     districtWaitlist,
+    challengeEntries,
+    emailSends,
   };
   const name = `underhood-${user.handle ?? "export"}-${new Date().toISOString().slice(0, 10)}.json`;
   return new Response(JSON.stringify(body, null, 2), {

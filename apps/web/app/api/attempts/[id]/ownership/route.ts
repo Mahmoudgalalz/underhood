@@ -10,6 +10,7 @@ import { error, json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { purgeProfile } from "@/lib/profile";
 import { checkBadges } from "@/lib/badges";
+import { recordMissionRun } from "@/lib/challenges-server";
 
 export const dynamic = "force-dynamic";
 
@@ -112,6 +113,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   writes.push(...due.writes);
   if (budget.calls) writes.push(aiUsageUpdate(user, budget.calls));
   await db().batch(writes as [any, ...any[]]);
+  // Weekly challenges on this mission (mission and speedrun kinds). Never throws.
+  const challenges = await recordMissionRun(user.id, { id: a.id, missionId: m.id, createdAt: a.createdAt, completedAt: now, totalScore: b.total, status: b.status });
 
   await purgeProfile(user.handle);
   return json({
@@ -126,6 +129,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     rank: rankFor(xp),
     licenseEarned,
     incident: due.fired[0] ?? null,
+    challenges,
     badges: await checkBadges(user.id),
   });
 }
