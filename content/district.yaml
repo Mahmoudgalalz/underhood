@@ -15,3 +15,6 @@ licenses:
   # ---- The Core ----
   - { id: references,           name: Shared references,    district: core, proofMission: c1-borrowed-board }
   - { id: copies,               name: Shallow and deep copies, district: core, proofMission: c3-shallow-end }
+  # ---- The Harbor ----
+  - { id: status-codes,         name: Status codes,         district: harbor, proofMission: h1-every-answer }
+  - { id: safe-retries,         name: Safe retries,         district: harbor, proofMission: h5-safe-to-repeat }

@@ -1,0 +1,12 @@
+id: stale-after-write
+category: stale-cache
+title: shows stale data after a write
+explanation: >-
+  While the cache is fresh, getRates doesn't ask the server at all, so ETag revalidation never
+  gets a chance. After its own write the client knows the data changed, and it has to drop or
+  update the cache itself.
+incident: "The harbor master raised berth 4's rate and the screen kept the old one for a minute. She saved it three times."
+mutation: { kind: remove, text: "cache = null;" }
+defaultDelayMissions: 1
+detectorTests:
+  - shows the new rate right after setRate

@@ -1,0 +1,12 @@
+id: retry-any-method
+category: unsafe-retry
+title: retries a request that isn't safe to repeat
+explanation: >-
+  A 503 or a dropped connection doesn't prove the server did nothing. Sending a POST again can
+  charge a card twice. Only idempotent methods (GET, HEAD, PUT, DELETE), or a POST with an
+  Idempotency-Key the server checks, are safe to send again.
+incident: "A shipping line was charged twice for berth 4. The first POST /payments went through; only its answer was lost."
+mutation: { kind: replace, from: "const canRetry = SAFE.includes(method.toUpperCase()) || Boolean(init.headers?.[\"Idempotency-Key\"]);", to: "const canRetry = true;" }
+defaultDelayMissions: 2
+detectorTests:
+  - never repeats a POST without an idempotency key

@@ -1,0 +1,139 @@
+id: h1-every-answer
+district: harbor
+sortOrder: 1
+type: manual
+title: Every Answer Resolves
+license: status-codes
+objective: >-
+  A missing manifest reads as "none filed yet", and a broken manifest service reads as an error.
+spec:
+  context: >-
+    Ships file a cargo manifest with the harbor office before they dock, and the berth planner
+    loads it with loadManifest. Last night the manifest service was down for an hour. The planner
+    read its error pages as manifests, and forty ships showed up "carrying" an error message.
+    Requests go through api.http, which works like fetch. Echo is locked for this one.
+  stages: [design, implementation, testing]
+  requirements:
+    - id: R1
+      given: the ship has a manifest on file
+      when: loadManifest(shipId) is called
+      then: it sends GET /manifests/<shipId> and resolves with the parsed manifest
+    - id: R2
+      given: no manifest is filed yet, so the service answers 404
+      when: loadManifest(shipId) is called
+      then: it resolves with null
+    - id: R3
+      given: the service answers any other status outside 200-299
+      when: loadManifest(shipId) is called
+      then: 'it rejects with an Error whose message names the status, like "manifest aurora: HTTP 503"'
+  constraints:
+    - 'Requests go through api.http(method, path, init). Like fetch, it resolves for every status the server sends.'
+    - 'loadManifest(shipId) keeps its signature.'
+  nonGoals:
+    - Retrying a failed request.
+    - Checking what is inside the manifest.
+hints:
+  - "api.http resolved, so the request worked... or did it? Look at what the response tells you besides its body."
+  - "Decide what the status means before you read the body. A 404 and a 503 mean very different things to the planner."
+echoWhy: []
+starterFiles:
+  manifest.ts: |
+    import { api } from "api";
+
+    export type Manifest = { ship: string; crates: number };
+
+    // Load a ship's manifest. Resolve null if none is filed (404).
+    // Reject with "manifest <id>: HTTP <status>" on any other failure.
+    export async function loadManifest(shipId: string): Promise<Manifest | null> {
+      const res = await api.http("GET", `/manifests/${shipId}`);
+      return res.json();
+    }
+solutionFiles:
+  manifest.ts: |
+    import { api } from "api";
+
+    export type Manifest = { ship: string; crates: number };
+
+    export async function loadManifest(shipId: string): Promise<Manifest | null> {
+      const res = await api.http("GET", `/manifests/${shipId}`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`manifest ${shipId}: HTTP ${res.status}`);
+      return res.json();
+    }
+tests:
+  manifest.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { loadManifest } from "./manifest";
+
+    describe("loadManifest", () => {
+      it("loads the manifest for a ship", async () => {
+        api.reset();
+        api.route("GET /manifests/aurora", { status: 200, body: { ship: "aurora", crates: 12 } });
+        await expect(loadManifest("aurora")).resolves.toEqual({ ship: "aurora", crates: 12 });
+        expect(api.requests.map((r) => `${r.method} ${r.path}`)).toEqual(["GET /manifests/aurora"]);
+      });
+
+      it("resolves null when no manifest is filed", async () => {
+        api.reset();
+        api.route("GET /manifests/kestrel", { status: 404, body: { error: "no manifest for kestrel" } });
+        await expect(loadManifest("kestrel")).resolves.toBe(null);
+      });
+
+      it("rejects with the status when the service is down", async () => {
+        api.reset();
+        api.route("GET /manifests/aurora", {
+          status: 503,
+          body: "<html><h1>Service Unavailable</h1></html>",
+          headers: { "Content-Type": "text/html" },
+        });
+        await expect(loadManifest("aurora")).rejects.toThrow("manifest aurora: HTTP 503");
+      });
+    });
+detectors:
+  manifest.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { loadManifest } from "./manifest";
+
+    describe("loadManifest", () => {
+      it("rejects a server error even when its body is JSON", async () => {
+        api.reset();
+        api.route("GET /manifests/aurora", { status: 500, body: { error: "database unavailable" } });
+        await expect(loadManifest("aurora")).rejects.toThrow("HTTP 500");
+      });
+    });
+ownershipQuestions:
+  - id: q-fetch
+    kind: multiple-choice
+    prompt: "fetch(\"/manifests/aurora\") gets a 500 Internal Server Error back. What does the promise do?"
+    choices:
+      - "It rejects with an HTTP error"
+      - "It resolves with a Response whose ok is false"
+      - "It resolves with null"
+      - "It throws before the request is sent"
+    answer: 1
+  - id: q-ok
+    kind: multiple-choice
+    prompt: "For which statuses is res.ok true?"
+    choices:
+      - "Only 200"
+      - "200 to 299"
+      - "200 to 399"
+      - "Everything below 500"
+    answer: 1
+  - id: q-reject
+    kind: multiple-choice
+    prompt: "So when does fetch (or api.http) reject?"
+    choices:
+      - "When the status is 400 or higher"
+      - "When the body isn't valid JSON"
+      - "When no response arrives: the network fails or the request is aborted"
+      - "Never: it always resolves"
+    answer: 2
+  - id: q-why
+    kind: explain
+    prompt: "Why does loadManifest resolve null on a 404 but reject on a 503?"
+    rubric:
+      - { id: answer,  label: "A 404 is a real answer: there is no manifest, and the planner can act on that", keywords: ["not found", "doesn't exist", "does not exist", "no manifest", "real answer", "expected", "valid answer", "not filed"] }
+      - { id: unknown, label: "A 503 says nothing about the manifest: the service failed, so the result is unknown and the caller must hear about it", keywords: ["unknown", "don't know", "do not know", "failed", "server", "outage", "caller", "error", "can't tell", "cannot tell"] }

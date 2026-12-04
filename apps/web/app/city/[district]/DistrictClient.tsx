@@ -261,7 +261,7 @@ function Overview({
           </>
         )}
       </section>
-      <LearningCheckCard me={me} />
+      {missionsHere[0]?.district === "loop" && <LearningCheckCard me={me} />}
       <section className="rounded-lg border border-border-default bg-bg-surface p-5" aria-labelledby="legend-title">
         <h2 id="legend-title" className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">reading the map</h2>
         <ul className="mt-3 space-y-3">

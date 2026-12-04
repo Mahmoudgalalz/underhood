@@ -68,7 +68,9 @@ export default async function LicensePage({ params }: Params) {
               Mastered {proof ? <span className="text-text-primary">{proof.title}</span> : "the proof mission"}
               {proof?.type === "hunt"
                 ? ", a hunt: every false claim Echo made caught against the docs, then questions on why it works."
-                : ", a manual mission with Echo locked: the code written by hand, then questions on why it works."}
+                : proof?.type === "outage"
+                  ? ", an outage: Echo dropped out mid-shift and the rest was finished by hand, then questions on why it works."
+                  : ", a manual mission with Echo locked: the code written by hand, then questions on why it works."}
             </dd>
           </div>
           <div>

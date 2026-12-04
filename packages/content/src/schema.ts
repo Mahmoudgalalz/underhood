@@ -159,7 +159,7 @@ export const docsFile = z.object({
   entries: z.array(z.object({
     id: z.string(),
     name: z.string(),
-    group: z.enum(["Promise", "Timers", "Language", "api module"]),
+    group: z.enum(["Promise", "Timers", "Language", "HTTP", "api module"]),
     signature: z.string(),
     summary: z.string(),
     example: z.string().optional(),

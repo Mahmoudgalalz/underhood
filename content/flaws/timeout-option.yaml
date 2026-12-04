@@ -1,0 +1,12 @@
+id: timeout-option
+category: wrong-api
+title: a timeout option fetch doesn't have
+explanation: >-
+  fetch has no timeout option, and unknown options are ignored without an error. The request
+  carries { timeout: 3000 } and still waits as long as the server does. A request is cancelled
+  through an AbortSignal: AbortController, or AbortSignal.timeout(ms).
+incident: "The tide service hung for four minutes. Every pilot screen froze with it, and one ship held at the channel mouth."
+mutation: { kind: replace, from: "{ signal: AbortSignal.timeout(3000) }", to: "{ timeout: 3000 }" }
+defaultDelayMissions: 1
+detectorTests:
+  - gives up on a hung tide service

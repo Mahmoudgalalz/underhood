@@ -30,8 +30,15 @@ const fmt = (v: unknown): string => {
   }
 };
 
-export function installTrace(g: any, opts: { onOverflow?: () => void } = {}): { tracer: Tracer; uninstall: () => void } {
+/**
+ * `timeScale` puts player timers on the mission clock (core.ts turns it on for Harbor code): with
+ * 0.01, setTimeout(fn, 3000) waits 30 ms, as long as a "3000 ms" api request. Labels keep the
+ * delay the player wrote. AbortSignal.timeout(ms) is scaled the same way while it's on.
+ */
+export function installTrace(g: any, opts: { onOverflow?: () => void; timeScale?: number } = {}): { tracer: Tracer; uninstall: () => void } {
   const start = (g.performance ?? performance).now();
+  const scale = opts.timeScale ?? 1;
+  const delay = (ms: unknown) => (scale === 1 ? ms : Math.max(0, Number(ms) || 0) * scale) as number;
   let seq = 0;
   let nextId = 0;
   const newId = (p: string) => `${p}${++nextId}`;
@@ -89,14 +96,14 @@ export function installTrace(g: any, opts: { onOverflow?: () => void } = {}): { 
     const id = newId("t");
     const label = `setTimeout ${ms}ms`;
     tracer.emit("task.enqueue", "macro", id, label, current);
-    return orig.setTimeout(wrapTask("macro", id, label, fn, args), ms);
+    return orig.setTimeout(wrapTask("macro", id, label, fn, args), delay(ms));
   };
   g.setInterval = (fn: Function, ms = 0, ...args: unknown[]) => {
     if (tracer.overflowed) return 0;
     const id = newId("i");
     const label = `setInterval ${ms}ms`;
     tracer.emit("task.enqueue", "macro", id, label, current);
-    const h = orig.setInterval(() => (tracer.overflowed ? orig.clearInterval(h) : wrapTask("macro", id, label, fn, args)()), ms);
+    const h = orig.setInterval(() => (tracer.overflowed ? orig.clearInterval(h) : wrapTask("macro", id, label, fn, args)()), delay(ms));
     return h;
   };
   g.queueMicrotask = (fn: Function) => {
@@ -105,6 +112,21 @@ export function installTrace(g: any, opts: { onOverflow?: () => void } = {}): { 
     tracer.emit("task.enqueue", "micro", id, "queueMicrotask", current);
     orig.queueMicrotask(wrapTask("micro", id, "queueMicrotask", fn));
   };
+  // The native AbortSignal.timeout runs on its own real-time timer; on the mission clock, build it
+  // from a traced, scaled timer instead, with the same TimeoutError reason.
+  const AbortSignalCtor = g.AbortSignal as { timeout?: (ms: number) => AbortSignal } | undefined;
+  const savedSignalTimeout = AbortSignalCtor?.timeout;
+  if (scale !== 1 && AbortSignalCtor && typeof g.AbortController === "function") {
+    AbortSignalCtor.timeout = (ms: number) => {
+      const c = new g.AbortController() as AbortController;
+      const id = newId("t");
+      const label = `AbortSignal.timeout ${ms}ms`;
+      tracer.emit("task.enqueue", "macro", id, label, current);
+      const reason = typeof g.DOMException === "function" ? new g.DOMException("The operation was aborted due to timeout", "TimeoutError") : Object.assign(new Error("signal timed out"), { name: "TimeoutError" });
+      if (!tracer.overflowed) orig.setTimeout(wrapTask("macro", id, label, () => c.abort(reason)), delay(ms));
+      return c.signal;
+    };
+  }
 
   // Promise subclass: creation, settlement and each reaction (a microtask) are traced.
   // SPEC-GAP: promises created implicitly by native async functions aren't instances of this class,
@@ -166,6 +188,7 @@ export function installTrace(g: any, opts: { onOverflow?: () => void } = {}): { 
       Promise: orig.Promise,
     });
     if (g.console) Object.assign(g.console, { log: orig.log, error: orig.error, warn: orig.warn });
+    if (AbortSignalCtor && AbortSignalCtor.timeout !== savedSignalTimeout) AbortSignalCtor.timeout = savedSignalTimeout;
   };
   return { tracer, uninstall };
 }

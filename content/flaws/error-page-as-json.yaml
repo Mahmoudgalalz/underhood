@@ -1,0 +1,12 @@
+id: error-page-as-json
+category: other
+title: parses an error page as JSON
+explanation: >-
+  Errors don't always come from your API. A gateway or load balancer in front of it answers with
+  its own HTML page, and res.json() on that throws a SyntaxError before the status is ever read.
+  The real error, "502 Bad Gateway", is lost.
+incident: "During the gateway outage every screen said \"Unexpected token '<'\". On-call looked for a bad deploy instead of the gateway."
+mutation: { kind: replace, from: "const data = isJson ? await res.json() : await res.text();", to: "const data = await res.json();" }
+defaultDelayMissions: 1
+detectorTests:
+  - reports an HTML error page by its status

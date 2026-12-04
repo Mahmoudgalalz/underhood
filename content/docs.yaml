@@ -170,3 +170,70 @@ entries:
     summary: >-
       Like a Map whose keys must be objects and are held weakly: once nothing else refers to a
       key, its entry can be garbage-collected. It has no size and can't be iterated.
+
+  # ---- The Harbor: HTTP ----
+  - id: fetch
+    name: fetch(url, options)
+    group: HTTP
+    signature: "fetch(url: string, options?: { method?, headers?, body?, signal? }): Promise<Response>"
+    summary: >-
+      Sends a request. Resolves with a Response for every status the server sends, 404 and 500
+      included; rejects only when no response arrives (a network error) or the signal aborts.
+      There is no timeout option: options fetch doesn't know are ignored without an error.
+    example: "const res = await fetch(\"/manifests/aurora\", { method: \"GET\" });"
+  - id: response-status
+    name: response.ok / response.status
+    group: HTTP
+    signature: "res.ok: boolean; res.status: number; res.statusText: string"
+    summary: >-
+      status is the HTTP status code. ok is true only for 200-299, so it is false for 304 Not
+      Modified as well as for 404 and 503. Check it before you trust the body.
+    example: "if (!res.ok) throw new Error(`HTTP ${res.status}`);"
+  - id: response-body
+    name: response.json() / response.text()
+    group: HTTP
+    signature: "res.json(): Promise<any>; res.text(): Promise<string>"
+    summary: >-
+      Read the body, once: a second read rejects with a TypeError. json() rejects with a
+      SyntaxError when the body is empty (204 No Content, 304) or isn't JSON, such as an HTML
+      error page from a gateway.
+  - id: response-headers
+    name: response.headers.get(name)
+    group: HTTP
+    signature: "res.headers.get(name: string): string | null"
+    summary: >-
+      Reads a response header; names are case-insensitive. Returns null when the header is
+      missing. Content-Type says how to read the body; ETag and Cache-Control drive caching.
+    example: "const type = res.headers.get(\"content-type\") ?? \"\";"
+  - id: abort-controller
+    name: AbortController
+    group: HTTP
+    signature: "const c = new AbortController(); c.signal: AbortSignal; c.abort(reason?): void"
+    summary: >-
+      Cancels a request: pass c.signal in the request options, then call c.abort(). The request
+      rejects with an AbortError (or the reason you gave). Promise.race with a timer stops the
+      waiting but cancels nothing; only a signal reaches the request.
+    example: "const timer = setTimeout(() => c.abort(), 3000);"
+  - id: abort-signal-timeout
+    name: AbortSignal.timeout(ms)
+    group: HTTP
+    signature: "AbortSignal.timeout(ms: number): AbortSignal"
+    summary: >-
+      Returns a signal that aborts by itself after ms milliseconds, with a TimeoutError. The
+      shortest way to give a request a deadline. In Harbor missions it runs on the mission clock.
+    example: "await api.http(\"GET\", \"/tides/north\", { signal: AbortSignal.timeout(3000) });"
+  - id: clear-timeout
+    name: clearTimeout(id)
+    group: Timers
+    signature: "clearTimeout(id: number): void"
+    summary: "Cancels a timer created by setTimeout before it fires. Calling it on a timer that already fired does nothing."
+  - id: api-http
+    name: api.http(method, path, options)
+    group: api module
+    signature: "api.http(method: string, path: string, options?: { body?, headers?, signal? }): Promise<Response>"
+    summary: >-
+      The harbor's HTTP client. Works like fetch: it resolves with a Response (status, ok,
+      headers, json(), text()) for every status, and rejects only on a dropped connection
+      (TypeError) or an abort. Options are fetch's: body, headers and signal. In Harbor missions,
+      timers run on the mission clock too, so setTimeout(fn, 3000) lasts as long as a 3000 ms request.
+    example: "const res = await api.http(\"PUT\", \"/rates/4\", { body: JSON.stringify({ price: 150 }) });"

@@ -193,3 +193,19 @@ badges:
     rule: { id: licenses, params: { district: core } }
     description: Holds every license in The Core.
     share: Earned every delegation license in The Core.
+  # ---- The Harbor ----
+  - id: harbor-master
+    name: Harbor Master
+    tier: commendation
+    glyph: star
+    rule: { id: district_cleared, params: { district: harbor, status: mastered } }
+    description: Mastered every mission in The Harbor.
+    share: Mastered every mission in The Harbor, the HTTP and networking district.
+
+  - id: nothing-sent-twice
+    name: Nothing Sent Twice
+    tier: distinction
+    glyph: shield
+    rule: { id: no_flawed_approval, params: { district: harbor } }
+    description: Finished The Harbor without approving a single flawed patch. No lost status, no double charge.
+    share: Finished The Harbor without shipping a single flawed AI patch to the wire.

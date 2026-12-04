@@ -1,0 +1,12 @@
+id: race-without-abort
+category: missing-timeout
+title: stops waiting but never cancels
+explanation: >-
+  Promise.race settles with the timer, but it cancels nothing. The request stays open until the
+  server answers, so every timeout leaves a connection behind. Under load they pile up until the
+  client runs out of connections.
+incident: "After a slow morning the pilot app had hundreds of tide requests still open, and new ones queued behind them."
+mutation: { kind: replace, from: "{ signal: controller.signal }", to: "{}" }
+defaultDelayMissions: 2
+detectorTests:
+  - cancels the request it gave up on
