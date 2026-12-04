@@ -1,6 +1,6 @@
 # Launch
 
-What has to be true before Underhood opens to the public, what's done, and what needs a human. Updated 3 December 2026.
+What has to be true before Underhood opens to the public, what's done, and what needs a human. Updated 4 December 2026. The step-by-step for shipping the current release is in [Release runbook](#release-runbook).
 
 Legend: **done** (in the code), **human** (needs a person, an account or a decision), **check** (verify on staging).
 
@@ -9,7 +9,7 @@ Legend: **done** (in the code), **human** (needs a person, an account or a decis
 ### Domain and hosting
 
 - [ ] **human** Domain: check `underhood.dev`, then `playunderhood.com` (spec, Brand identity). Not checked yet. Today the app runs on `underhood.kroking.dev`; moving means new `routes` in `apps/web/wrangler.jsonc`, a new `APP_URL`, a new Turnstile hostname, the GitHub OAuth callback URL, and Resend's sending domain (SPF and DKIM).
-- [x] **done** Worker size on the Free plan: `node scripts/check-size.mjs` gives **2.20 MiB gzip of a 3.00 MiB limit** (10.66 MiB raw) on 3 December 2026, with the cron entry (`custom-worker.ts`) included. The deploy script runs this check every time. About 0.8 MiB of headroom: watch it as features land.
+- [ ] **human** Worker size on the Free plan: `node scripts/check-size.mjs` gives **2.86 MiB gzip of a 3.00 MiB limit** (13.90 MiB raw) on 4 December 2026, after The Core, The Harbor, leaderboards, weekly challenges and the admin area. The deploy script stops the deploy past the limit. About 0.14 MiB of headroom isn't enough for the next district: choose between Workers Paid ($5 a month, 10 MiB limit, also lifts the 10 ms CPU cap and the cron limit) and trimming the bundle.
 - [x] **done** Cron Triggers: `custom-worker.ts` adds a `scheduled` handler to OpenNext's worker; `wrangler.jsonc` has 2 crons per environment. Workers Free allows 5 per account, and staging plus production use 4, so new jobs share a trigger: the hourly one runs `incidents`, then `challenges` (`CRONS` in `custom-worker.ts`). Locally, `curl -X POST localhost:3000/api/cron/challenges` runs one batch.
 - [ ] **check** After the first deploy with crons: Workers dashboard, Triggers shows both crons, and the logs show a `[cron] incidents` line every hour.
 
@@ -89,6 +89,87 @@ pnpm --filter @underhood/web exec wrangler d1 execute DB --remote --env producti
 - [ ] **check** Run one incident email and one on-call digest end to end on staging (opt in, play until an incident fires, wait for the hourly cron).
 - [ ] **check** Learning check: take the pre-check on staging as a guest, sign up, confirm the score moved to the account (`settings.learningCheck`).
 - [ ] **human** Trailer or no trailer for mobile visitors (plan: Growth).
+
+## Release runbook
+
+The release that takes the city from one district to three: The Core and The Harbor (12 new missions), one street across districts, leaderboards and avatars, weekly challenges with announcement emails, and the admin area. Production today runs `0fd1d4f` (The Loop only).
+
+### What changes for players already on production
+
+- **Their progress carries over.** Mission 0 moves from The Loop to The Core and the Loop is renumbered from 01, but ids don't change. Any mission a player already has an attempt on stays open, and the next unplayed mission opens when the one before it in play order is passed. A Loop player keeps going in the Loop; The Core opens for them too, since mission 0 is passed.
+- **Their XP is ranked.** Migration 0002 writes one `backfill` row per player into `xp_events`, dated at sign-up, so the all-time board matches `user.xp` and the weekly board starts empty.
+- **They get a new email kind.** Weekly challenge announcements are on by default (see Legal). Sign-in links and opt-in emails are unchanged.
+
+### 1. Decide (human, before anything ships)
+
+| Decision | Recommendation | Why it blocks |
+|---|---|---|
+| Workers plan | **Paid ($5/month)** | The bundle is at 2.86 of 3.00 MiB; one more feature fails the deploy. Paid also gives 10 MiB, 30 s CPU and more crons. |
+| Resend plan | **Pro (50,000/month)** before the first challenge is published | Challenge emails plus incident emails can pass the free 100 a day and starve sign-in links. Then raise `CHALLENGE_EMAILS_PER_RUN`/`PER_DAY` (lib/challenge-email.ts) to 100/1000 and the cron caps (lib/cron.ts). |
+| Challenge emails default | Keep on, if the legal review agrees; otherwise make it opt-in in `apps/web/lib/challenge-email.ts` (change `coalesce(json_extract(...challengeEmail), 1) != 0` to `= 1` in both places, and the Settings switch's default) | Default-on marketing-style email to EU players may need consent. |
+| Admins | Your own email in `ADMIN_EMAILS` for production and staging | `/admin` is 404 for everyone until one exists. |
+| Anthropic spend limit | About 3x the typical figure in the cost table | 24 missions now; more play per player. |
+
+### 2. Prepare (one time)
+
+1. Secrets (if not already set): `apps/web/.dev.vars.production` with `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `ANTHROPIC_API_KEY`, `TURNSTILE_SECRET_KEY`, GitHub OAuth keys, then `pnpm secrets:production` (and the same for staging). `BETTER_AUTH_SECRET` now also signs unsubscribe links: **don't rotate it** after challenge emails go out, or old links stop working.
+2. Vars in `apps/web/wrangler.jsonc` for each env: `ADMIN_EMAILS`, the production Turnstile site key, `NEXT_PUBLIC_POSTHOG_KEY`, `CF_ACCOUNT_ID` (AI Gateway).
+3. Back up production D1 before the migration (Time Travel keeps 30 days, but take a named bookmark):
+
+```bash
+pnpm --filter @underhood/web exec wrangler d1 time-travel info DB --env production
+```
+
+   Write down the bookmark it prints; it is the rollback point for step 6.
+
+### 3. Merge
+
+Open a PR from `claude/sleepy-cannon-mpo82o` to `main`, wait for CI (typecheck, tests, content check, hex check), squash-merge, and deploy only from `main`.
+
+### 4. Staging (a day of use before production)
+
+```bash
+pnpm deploy:staging
+```
+
+This runs the checks, builds, fails if the Worker is over the size limit, applies migrations 0002 and 0003 to the staging D1, deploys, and hits `/api/health`. Then on https://underhood-dev.kroking.dev check by hand:
+
+- [ ] `/city`: three lit districts, labels `x/7`, `x/11`, `x/6`; the current one pulses.
+- [ ] Play The Core mission 1 to the end; the next building lights, and on finishing c6 the "On to The Loop" button works.
+- [ ] One Harbor mission in the browser (the fake HTTP server, timeouts on the mission clock, the event-loop view of requests).
+- [ ] `/exam/core` and `/exam/harbor` open for a player holding the district's licenses (set them with SQL) and score without drills.
+- [ ] `/leaderboard`: all tabs; Settings, "Show me on leaderboards" off removes you within a minute.
+- [ ] Settings, Shuffle avatar, Save; the top bar and profile change.
+- [ ] `/admin` as the admin; `/admin` as a player is a 404.
+- [ ] Create a review challenge starting now, publish, "Send test email to me", play it, check standings, click the email's unsubscribe link, then undo.
+- [ ] Next hour: Workers Logs show `[cron] incidents` then `[cron] challenges`, and `email_sends` has rows with `status = 'sent'`.
+
+### 5. Production
+
+```bash
+pnpm deploy:production
+```
+
+Same steps as staging, with a confirmation prompt and a clean-tree check. Then: open `/city` signed in as an existing player and confirm their Loop progress is intact; check `/admin` numbers match the old totals (`SELECT count(*) FROM user`).
+
+**Don't publish the first weekly challenge on deploy day.** Publish it the Monday after, once Resend's plan is upgraded, with the window starting Monday 00:00 UTC.
+
+### 6. Rollback
+
+- **Code:** redeploy the previous Worker version from the Cloudflare dashboard (Workers, underhood, Deployments, Rollback) or `wrangler rollback --env production`. The old code ignores the new tables and columns, so the database doesn't need to change for a code rollback.
+- **Data:** only if the migration itself corrupts data, restore with `wrangler d1 time-travel restore DB --bookmark <from step 2> --env production`. This loses everything written since, so prefer a forward fix.
+- **Emails:** to stop challenge emails at once, archive the challenge in `/admin/challenges` (unsent rows stop going out) or set `CHALLENGE_EMAILS_PER_DAY = 0` and deploy.
+
+### 7. Watch (first week)
+
+| Signal | Where | Act if |
+|---|---|---|
+| Errors and CPU | Workers Logs and Observability | Any 5xx spike; CPU p99 near 10 ms on Free (leaderboard and admin queries are the heaviest) |
+| Emails | `/admin/challenges` sent, pending and failed counts; Resend dashboard | Failed > 0, bounce or complaint rate over 0.1% |
+| Funnel | `/admin` mission funnel per district | A mission with a pass rate under 30% (too hard) or a big drop between two missions |
+| Claude spend | Anthropic console, AI Gateway | Over the daily figure in the cost table |
+| Reports | `SELECT ... FROM reports` (Support above) | Read daily |
+| Leaderboard abuse | `/leaderboard`, `xp_events` grouped by user | XP jumps that don't match attempts |
 
 ## Growth and monetization hypothesis
 
