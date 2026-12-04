@@ -11,6 +11,7 @@ import { answerOf, ownIncident } from "@/lib/incidents";
 import { purgeProfile } from "@/lib/profile";
 import { checkBadges } from "@/lib/badges";
 import { requireUser } from "@/lib/session";
+import { xpEvent } from "@/lib/xp";
 
 export const dynamic = "force-dynamic";
 const Body = z.object({
@@ -55,6 +56,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       db().update(schema.attempts).set({ postmortem: true }).where(eq(schema.attempts.id, culprit.id)),
       db().update(schema.user).set({ xp, rank: rankFor(xp) }).where(eq(schema.user.id, user.id)),
     );
+    if (xpGain) writes.push(xpEvent(user.id, xpGain, "incident", c.id));
   } else {
     const skills: string[] = [...(getMission(culprit.missionId)?.skills ?? [])];
     const owned = await licensesOf(user.id);

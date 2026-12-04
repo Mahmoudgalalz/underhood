@@ -60,7 +60,8 @@ export const user = sqliteTable(
     /** "admin" opens /admin (analytics, weekly challenges). Also granted by the ADMIN_EMAILS var. */
     role: text("role", { enum: ["player", "admin"] }).notNull().default("player"),
   },
-  (t) => [uniqueIndex("user_handle_idx").on(t.handle)],
+  // user_xp_idx: the all-time leaderboard walks it in order and counts players above a score.
+  (t) => [uniqueIndex("user_handle_idx").on(t.handle), index("user_xp_idx").on(t.xp)],
 );
 
 export const session = sqliteTable(

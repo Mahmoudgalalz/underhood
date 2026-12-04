@@ -11,6 +11,7 @@ import { BadgeFrame, TierLabel } from "@/components/game/BadgeFrame";
 import { PageViewed, ShareBar } from "@/components/share/ShareBar";
 import { PublicShell } from "@/components/share/PublicShell";
 import { RankChip } from "@/components/ui/Game";
+import { Avatar } from "@/components/ui/Avatar";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +56,8 @@ export default async function BadgePage({ params }: Params) {
           {rarity && <p className="font-mono text-small text-text-subtle">{rarity}</p>}
         </div>
         <div className="flex items-center gap-3 text-small text-text-secondary">
-          <Link href={`/u/${p.handle}`} className="font-semibold text-text-primary underline-offset-4 hover:underline">
+          <Link href={`/u/${p.handle}`} className="flex items-center gap-2 font-semibold text-text-primary underline-offset-4 hover:underline">
+            <Avatar seed={p.avatarSeed} size={24} />
             {p.handle}
           </Link>
           <RankChip rank={p.level.rank} />
@@ -74,6 +76,7 @@ export default async function BadgePage({ params }: Params) {
           title: badge.name,
           body: badge.description,
           handle: p.handle,
+          avatarSeed: p.avatarSeed,
           date: `Earned ${date}`,
           url: withRef(path),
           filename: `underhood-${badge.id}.png`,

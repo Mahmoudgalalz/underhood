@@ -3,12 +3,15 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { schema } from "@underhood/db";
 import { districts, licenses, missions } from "@underhood/content";
 import { levelInfo, type LevelInfo } from "@underhood/game";
+import { avatarSeedOf } from "./avatar";
 import { getMission } from "./content";
 import { db } from "./env";
 
 export interface Profile {
   handle: string;
   image: string | null;
+  /** Generated avatar seed (lib/avatar.ts). */
+  avatarSeed: string;
   rank: string;
   xp: number;
   joined: string;
@@ -34,7 +37,7 @@ export async function getProfile(handle: string): Promise<Profile | null> {
 
 async function load(handle: string): Promise<Profile | null> {
   const d = db();
-  const u = await d.query.user.findFirst({ where: eq(schema.user.handle, handle), columns: { id: true, handle: true, image: true, rank: true, xp: true, createdAt: true } });
+  const u = await d.query.user.findFirst({ where: eq(schema.user.handle, handle), columns: { id: true, handle: true, image: true, avatarSeed: true, rank: true, xp: true, createdAt: true } });
   if (!u) return null;
   const [rows, lic, badgeRows, certs] = await Promise.all([
     d
@@ -67,6 +70,7 @@ async function load(handle: string): Promise<Profile | null> {
   return {
     handle: u.handle!,
     image: u.image,
+    avatarSeed: avatarSeedOf(u),
     rank: u.rank,
     xp: u.xp,
     joined: new Date(u.createdAt).toISOString(),

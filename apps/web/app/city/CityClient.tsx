@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ListOrdered, Timer, X } from "lucide-react";
+import { CalendarDays, ListOrdered, Timer, Trophy, X } from "lucide-react";
 import { districts } from "@underhood/content";
 import { useMe, type Me } from "@/lib/client/me";
 import { TopBar } from "@/components/shell/TopBar";
@@ -132,6 +132,11 @@ export function CityClient() {
               </Link>
             ))}
           </nav>
+          <Link href="/leaderboard" className="group flex items-center gap-3 rounded-lg border border-border-default bg-bg-surface px-3 py-2.5 transition-colors duration-[var(--uh-duration-fast)] hover:border-border-strong hover:bg-bg-raised">
+            <Trophy size={18} strokeWidth={1.5} className="text-text-secondary group-hover:text-brand-amber" aria-hidden />
+            <span className="text-small font-semibold">Leaderboard</span>
+            <span className="ml-auto text-[12px] text-text-subtle">This week and all time</span>
+          </Link>
           {/* One tip at a time: the first-visit coach note, then the learning check. */}
           {coach ? (
             <div role="note" className="relative rounded-lg border border-echo-violet/70 bg-bg-surface p-4 motion-safe:animate-[uh-in_300ms_var(--ease-ui)]">
