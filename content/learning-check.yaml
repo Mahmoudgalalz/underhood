@@ -1,11 +1,11 @@
-# The learning check: five ownership-style questions, asked once before mission 1 and again
-# after mission 8. Same questions both times; the change in score is the learning measure
+# The learning check: five ownership-style questions, asked once after the first shift and again
+# after The Loop's mission 8. Same questions both times; the change in score is the learning measure
 # (docs/ANALYTICS.md). Auto-graded in the browser: keep every question predict-order or
 # multiple-choice. Answers are public, so don't reuse these in missions or the exam.
 title: Quick check
 intro: Five questions, about two minutes. No Echo, no penalty. We ask the same five after mission 8 so you can see what changed.
-preAfterMission: 0
-postAfterMission: 8
+preAfterMission: m0-first-shift
+postAfterMission: m8-blocking-the-loop
 questions:
   - id: lc-order
     topic: event-loop order

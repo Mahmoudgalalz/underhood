@@ -3,10 +3,11 @@ import { missions } from "@underhood/content";
 import type { Me, MissionProgress } from "./me";
 import type { NodeState } from "@/components/game/MissionNode";
 
-export const ordered = [...missions].sort((a, b) => a.sortOrder - b.sortOrder);
+/** Play order across the city: The Core, then The Loop, then The Harbor. */
+export const ordered = [...missions].sort((a, b) => a.order - b.order);
 const cleared = (p?: MissionProgress) => p?.status === "passed" || p?.status === "mastered";
 
-/** SPEC-GAP (mirrors lib/game.ts isUnlocked): mission N needs N-1 passed. */
+/** Mirrors lib/game.ts isUnlocked: a mission needs the one before it (in city order) passed. */
 export function nodeState(me: Me, id: string, guestIntroDone = false): NodeState {
   const i = ordered.findIndex((m) => m.id === id);
   const p = me.progress?.[id];
@@ -18,6 +19,7 @@ export function nodeState(me: Me, id: string, guestIntroDone = false): NodeState
   if (p?.status === "mastered") return "mastered";
   if (p?.status === "passed") return "passed";
   if (p?.inProgressId) return "in_progress";
+  if (p) return "available";
   if (i === 0 || cleared(me.progress?.[ordered[i - 1]!.id])) return "available";
   return "locked";
 }

@@ -15,6 +15,7 @@ import { EnergyGauge, PHASES, PhaseStepper } from "../ui/Game";
 import { Tabs } from "../ui/Tabs";
 import { useToast } from "../ui/Toast";
 import { cx } from "../ui/cx";
+import { categoryLabel } from "../game/categories";
 import { DocsPanel } from "./DocsPanel";
 import { EchoDock, EchoPanel, type EchoLine, type EchoStatus } from "./EchoPanel";
 import { Drawer } from "./Drawer";
@@ -31,14 +32,6 @@ import { prefersReducedMotion, useMe } from "@/lib/client/me";
 
 const CodeEditor = dynamic(() => import("./CodeEditor").then((m) => m.CodeEditor), { ssr: false, loading: () => <Loading label="Loading the editor" /> });
 
-const CATEGORIES = [
-  { id: "race-condition", label: "Race condition" },
-  { id: "missing-await", label: "Missing await" },
-  { id: "unhandled-rejection", label: "Unhandled rejection" },
-  { id: "off-by-one", label: "Off-by-one" },
-  { id: "wrong-api", label: "Wrong API" },
-  { id: "other", label: "Other" },
-] as const;
 const BRIEF_FIELDS: { key: keyof Brief; label: string; hint: string }[] = [
   { key: "goal", label: "Goal", hint: "What should this code do when it's right?" },
   { key: "constraints", label: "Constraints", hint: "Order, timing, things that must not change." },
@@ -812,15 +805,15 @@ export function MissionScreen({
                         </div>
                         {verdict === "reject" && (
                           <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Flaw category">
-                            {CATEGORIES.map((c) => (
+                            {state.mission.categories.map((c) => (
                               <button
-                                key={c.id}
+                                key={c}
                                 role="radio"
-                                aria-checked={category === c.id}
-                                onClick={() => setCategory(c.id)}
-                                className={cx("rounded-full border px-3 py-1 text-small", category === c.id ? "border-status-incident text-status-incident" : "border-border-default text-text-secondary hover:text-text-primary")}
+                                aria-checked={category === c}
+                                onClick={() => setCategory(c)}
+                                className={cx("rounded-full border px-3 py-1 text-small", category === c ? "border-status-incident text-status-incident" : "border-border-default text-text-secondary hover:text-text-primary")}
                               >
-                                {c.label}
+                                {categoryLabel(c)}
                               </button>
                             ))}
                           </div>

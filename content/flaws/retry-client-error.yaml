@@ -1,0 +1,12 @@
+id: retry-client-error
+category: unsafe-retry
+title: retries a client error
+explanation: >-
+  A 4xx means the request itself is wrong: a missing berth, a bad body, no permission. It will
+  be just as wrong in 100 ms. Retrying only adds load and delay. 429 Too Many Requests is the
+  one 4xx worth retrying, after a wait.
+incident: "A typo in a berth id became four requests and two seconds of spinner before the screen said \"not found\"."
+mutation: { kind: replace, from: "if (last || !retryable(res.status)) return res;", to: "if (last || res.ok) return res;" }
+defaultDelayMissions: 1
+detectorTests:
+  - does not retry a client error

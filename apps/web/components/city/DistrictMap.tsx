@@ -27,6 +27,7 @@ type RoadPt = Pt & { mission?: number };
 /** The street, from the city gate through every mission in order, with corners between rows. */
 function road(count: number): RoadPt[] {
   const out: RoadPt[] = [{ ...iso(-1.45, ROWS[0]! + ROAD) }];
+  if (count === 0) return [...out, iso(TURN.right + 0.3, ROWS[0]! + ROAD)];
   for (let i = 0; i < count; i++) {
     const { gx, gy } = plot(i);
     if (i > 0 && i % 4 === 0) {

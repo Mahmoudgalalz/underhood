@@ -1,0 +1,271 @@
+id: h4-last-crate
+district: harbor
+sortOrder: 4
+skills: [status-codes]
+type: assisted
+title: Every Last Crate
+objective: >-
+  The customs report lists every container in a yard, from the first page of results to the last.
+spec:
+  context: >-
+    The yard API lists containers one page at a time. Each page is { items, next }, where next
+    is the path of the following page, or null on the last one. Customs needs every container in
+    a yard. Yesterday's report came up short by exactly one page, and nobody noticed until a ship
+    sailed with an unchecked container.
+  stages: [requirements, implementation, review, testing]
+  requirements:
+    - id: R1
+      given: a yard whose containers span several pages
+      when: listContainers(yard) resolves
+      then: it holds every item from every page, in the order the pages give them
+    - id: R2
+      given: a yard that fits on one page (next is null)
+      when: listContainers(yard) resolves
+      then: it holds that page's items
+    - id: R3
+      given: next is a path the server chose, possibly with a cursor rather than a page number
+      when: the next page is fetched
+      then: exactly that path is requested
+    - id: R4
+      given: any page answers with a status outside 200-299
+      when: listContainers(yard) settles
+      then: it rejects with an Error that names the status, never a partial list
+  constraints:
+    - 'The first page is GET /yards/<yard>/containers.'
+    - 'Pages are fetched one after another: each next comes from the page before it.'
+    - 'listContainers(yard) keeps its signature.'
+  nonGoals:
+    - Fetching pages in parallel.
+    - Retrying a failed page.
+hints:
+  - "Walk it by hand for a yard with one page. Do its items make it into the result?"
+  - "next is the server's to decide. What happens if it starts handing out cursors instead of page numbers?"
+echoWhy:
+  - "the loop runs while there's a next page, so it stops exactly at the end."
+  - "page numbers are simpler than parsing links. the api counts from 1."
+  - "a page that fails just has no items. the rest of the report still goes out."
+starterFiles:
+  yard.ts: |
+    import { api } from "api";
+
+    type Page = { items: string[]; next: string | null };
+
+    // List every container in a yard. Follow each page's `next` path
+    // until it is null. Reject if any page fails.
+    export async function listContainers(yard: string): Promise<string[]> {
+      const res = await api.http("GET", `/yards/${yard}/containers`);
+      const page: Page = await res.json();
+      return page.items;
+    }
+solutionFiles:
+  yard.ts: |
+    import { api } from "api";
+
+    type Page = { items: string[]; next: string | null };
+
+    export async function listContainers(yard: string): Promise<string[]> {
+      const all: string[] = [];
+      let path: string | null = `/yards/${yard}/containers`;
+      while (path) {
+        const res = await api.http("GET", path);
+        if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+        const page: Page = await res.json();
+        all.push(...page.items);
+        path = page.next;
+      }
+      return all;
+    }
+tests:
+  yard.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { listContainers } from "./yard";
+
+    // A yard of 6 containers, 2 per page, linked with ?page=N.
+    function pagedYard() {
+      const all = ["C1", "C2", "C3", "C4", "C5", "C6"];
+      api.route("GET /yards/a/containers", (req) => {
+        const n = Number(req.query.page ?? 1);
+        const next = n < 3 ? `/yards/a/containers?page=${n + 1}` : null;
+        return { status: 200, body: { items: all.slice((n - 1) * 2, n * 2), next } };
+      });
+    }
+
+    describe("listContainers", () => {
+      it("starts at the yard's first page", async () => {
+        api.reset();
+        pagedYard();
+        await listContainers("a");
+        expect(api.requests[0]!.path.startsWith("/yards/a/containers")).toBe(true);
+      });
+
+      it("walks the pages one after another", async () => {
+        api.reset();
+        pagedYard();
+        await listContainers("a");
+        expect(api.requests.length).toBe(3);
+        expect(api.maxInFlight).toBe(1);
+      });
+
+      it("keeps the order the pages give", async () => {
+        api.reset();
+        pagedYard();
+        const list = await listContainers("a");
+        expect(list.slice(0, 4)).toEqual(["C1", "C2", "C3", "C4"]);
+      });
+    });
+detectors:
+  yard.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { listContainers } from "./yard";
+
+    function pagedYard(failOn?: number) {
+      const all = ["C1", "C2", "C3", "C4", "C5", "C6"];
+      api.route("GET /yards/a/containers", (req) => {
+        const n = Number(req.query.page ?? 1);
+        if (n === failOn) return { status: 503, body: "Service Unavailable" };
+        const next = n < 3 ? `/yards/a/containers?page=${n + 1}` : null;
+        return { status: 200, body: { items: all.slice((n - 1) * 2, n * 2), next } };
+      });
+    }
+
+    describe("listContainers", () => {
+      it("includes the last page", async () => {
+        api.reset();
+        pagedYard();
+        api.route("GET /yards/b/containers", { status: 200, body: { items: ["D1"], next: null } });
+        await expect(listContainers("a")).resolves.toEqual(["C1", "C2", "C3", "C4", "C5", "C6"]);
+        await expect(listContainers("b")).resolves.toEqual(["D1"]);
+      });
+
+      it("follows the next link the server gives", async () => {
+        api.reset();
+        // This yard pages with opaque cursors and refuses anything else.
+        const pages: Record<string, { items: string[]; next: string | null }> = {
+          "": { items: ["K1", "K2"], next: "/yards/k/containers?cursor=7fa2" },
+          "7fa2": { items: ["K3", "K4"], next: "/yards/k/containers?cursor=c91e" },
+          c91e: { items: ["K5"], next: null },
+        };
+        api.route("GET /yards/k/containers", (req) => {
+          const keys = Object.keys(req.query);
+          const page = pages[req.query.cursor ?? ""];
+          if (!page || keys.some((k) => k !== "cursor")) return { status: 400, body: { error: "unknown page" } };
+          return { status: 200, body: page };
+        });
+        await listContainers("k").catch(() => {});
+        expect(api.requests.map((r) => r.path)).toEqual([
+          "/yards/k/containers",
+          "/yards/k/containers?cursor=7fa2",
+          "/yards/k/containers?cursor=c91e",
+        ]);
+      });
+
+      it("rejects when a page fails", async () => {
+        api.reset();
+        pagedYard(2);
+        await expect(listContainers("a")).rejects.toThrow("HTTP 503");
+      });
+    });
+briefRubric:
+  - { id: all-pages, label: "Collects items from every page, the last one included", keywords: ["every page", "all pages", "last page", "until next is null", "final page", "all items"] }
+  - { id: follow,    label: "Follows the next link instead of building page URLs",   keywords: ["next link", "follow next", "next path", "cursor", "don't count", "server's link"] }
+  - { id: order,     label: "Keeps the server's order",                              keywords: ["order", "in order", "sequence"] }
+  - { id: failure,   label: "Rejects instead of returning a partial list",           keywords: ["reject", "fail", "partial", "status", "error", "res.ok"] }
+patchVariants:
+  - id: h4-low
+    tier: low
+    flaws: [counted-pages, unchecked-status]
+    flawLines: { yard.ts: [7, 8, 9] }
+    echoMessage: "done. walks ?page=1, 2, 3... until a page has no next, collecting as it goes. ship it?"
+    files:
+      yard.ts: |
+        import { api } from "api";
+
+        type Page = { items: string[]; next: string | null };
+
+        export async function listContainers(yard: string): Promise<string[]> {
+          const all: string[] = [];
+          for (let n = 1; ; n++) {
+            const res = await api.http("GET", `/yards/${yard}/containers?page=${n}`);
+            const page: Page = await res.json();
+            all.push(...page.items);
+            if (!page.next) return all;
+          }
+        }
+  - id: h4-mid
+    tier: mid
+    flaws: [last-page-dropped]
+    flawLines: { yard.ts: [8, 9, 10, 12] }
+    echoMessage: "done. follows next links one page at a time and stops when there's no next page. ship it?"
+    files:
+      yard.ts: |
+        import { api } from "api";
+
+        type Page = { items: string[]; next: string | null };
+
+        export async function listContainers(yard: string): Promise<string[]> {
+          const all: string[] = [];
+          let page = await getPage(`/yards/${yard}/containers`);
+          while (page.next) {
+            all.push(...page.items);
+            page = await getPage(page.next);
+          }
+          return all;
+        }
+
+        async function getPage(path: string): Promise<Page> {
+          const res = await api.http("GET", path);
+          if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+          return res.json();
+        }
+  - id: h4-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. follows each next path until it's null, collects every page in order, and rejects if a page fails."
+    files:
+      yard.ts: |
+        import { api } from "api";
+
+        type Page = { items: string[]; next: string | null };
+
+        export async function listContainers(yard: string): Promise<string[]> {
+          const all: string[] = [];
+          let path: string | null = `/yards/${yard}/containers`;
+          while (path) {
+            const res = await api.http("GET", path);
+            if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+            const page: Page = await res.json();
+            all.push(...page.items);
+            path = page.next;
+          }
+          return all;
+        }
+ownershipQuestions:
+  - id: q-count
+    kind: multiple-choice
+    prompt: "A yard has 3 pages. This loop runs: `let p = await get(first); while (p.next) { all.push(...p.items); p = await get(p.next); }`. Whose items end up in all?"
+    choices:
+      - "Only page 1"
+      - "Pages 1 and 2"
+      - "Pages 1, 2 and 3"
+      - "Pages 2 and 3"
+    answer: 1
+  - id: q-cursor
+    kind: explain
+    prompt: "Why follow the next link instead of counting ?page=1, 2, 3 yourself?"
+    rubric:
+      - { id: owner,  label: "The server decides how pages are addressed; a cursor or a changed format breaks counted URLs", keywords: ["server", "cursor", "opaque", "format", "change", "decides", "contract"] }
+      - { id: shift,  label: "Rows added or removed while you walk shift page boundaries, so counted pages skip or repeat items", keywords: ["shift", "skip", "duplicate", "repeat", "inserted", "deleted", "moves", "consistent"] }
+      - { id: stop,   label: "next also tells you when to stop", keywords: ["stop", "end", "last page", "null", "when to stop", "done"] }
+  - id: q-503
+    skill: status-codes
+    kind: multiple-choice
+    prompt: "Page 3 of 5 answers 503 Service Unavailable. What should listContainers do?"
+    choices:
+      - "Return pages 1 and 2: something is better than nothing"
+      - "Reject, so the report isn't built from a partial list"
+      - "Skip page 3 and carry on with page 4"
+      - "Treat the 503 as an empty page"
+    answer: 1

@@ -10,6 +10,8 @@ import { error, json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { purgeProfile } from "@/lib/profile";
 import { checkBadges } from "@/lib/badges";
+import { xpEvent } from "@/lib/xp";
+import { recordMissionRun } from "@/lib/challenges-server";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +99,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       .where(eq(schema.attempts.id, a.id)),
     db().update(schema.user).set({ xp, rank: rankFor(xp), completedCount: completed }).where(eq(schema.user.id, user.id)),
   ];
+  // Ledger rows for the same change: the mission's gain, and what fired incidents took (after the floor at 0).
+  const lostApplied = user.xp + xpGain - xp;
+  if (xpGain) writes.push(xpEvent(user.id, xpGain, "mission", a.id));
+  if (lostApplied) writes.push(xpEvent(user.id, -lostApplied, "incident", due.fired[0] ?? null));
   let licenseEarned: string | null = null;
   if (m.license && b.status === "mastered" && !licenses.some((l) => l.licenseId === m.license)) {
     licenseEarned = m.license;
@@ -112,6 +118,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   writes.push(...due.writes);
   if (budget.calls) writes.push(aiUsageUpdate(user, budget.calls));
   await db().batch(writes as [any, ...any[]]);
+  // Weekly challenges on this mission (mission and speedrun kinds). Never throws.
+  const challenges = await recordMissionRun(user.id, { id: a.id, missionId: m.id, createdAt: a.createdAt, completedAt: now, totalScore: b.total, status: b.status });
 
   await purgeProfile(user.handle);
   return json({
@@ -126,6 +134,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     rank: rankFor(xp),
     licenseEarned,
     incident: due.fired[0] ?? null,
+    challenges,
     badges: await checkBadges(user.id),
   });
 }

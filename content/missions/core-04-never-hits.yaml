@@ -1,0 +1,227 @@
+id: c4-never-hits
+district: core
+sortOrder: 4
+skills: [references]
+type: assisted
+title: The Cache That Never Hits
+objective: >-
+  Each route is priced once, however the caller builds the request, and no caller can change another caller's fare.
+spec:
+  context: >-
+    The fare desk quotes a price for a trip from one stop to another. Pricing a route is slow, so
+    the desk should remember each route's fare. Callers build a new Route object for every request,
+    and some of them change the fare they get back, for example to apply a discount. Right now
+    every request is priced from scratch.
+  stages: [requirements, design, implementation, review]
+  requirements:
+    - id: R1
+      when: quote(route) is called
+      then: it returns the route's fare in EUR
+    - id: R2
+      given: a route was quoted before
+      when: it is quoted again, from a new Route object with the same from and to
+      then: it is not priced again
+    - id: R3
+      given: two different routes
+      when: both are quoted
+      then: each is priced once and gets its own fare
+    - id: R4
+      given: a caller changed a fare it got back
+      when: the same route is quoted again
+      then: the next caller gets the original fare
+  constraints:
+    - 'makeFareDesk(price) and quote(route) keep their signatures.'
+    - 'price(route) is the only way to price a route, and it is slow.'
+  nonGoals:
+    - Expiring fares. Prices don't change during a shift.
+    - Treating "A to B" and "B to A" as the same route.
+hints:
+  - "Two objects with the same fields are still two objects. What does a Map compare when the key is an object?"
+  - "If the cache hands out the object it stores, every caller shares that object."
+echoWhy:
+  - "the Map is keyed by the route itself, so the same route always finds its fare."
+  - "returning the cached fare saves building a new object on every quote."
+starterFiles:
+  fares.ts: |
+    export type Route = { from: string; to: string };
+    export type Fare = { amount: number; currency: "EUR" };
+
+    // Pricing a route is slow: price each route once and answer
+    // repeat quotes from memory. Callers build a new Route object
+    // for every request, and may change the Fare they get back.
+    export function makeFareDesk(price: (route: Route) => number) {
+      return {
+        quote(route: Route): Fare {
+          return { amount: price(route), currency: "EUR" };
+        },
+      };
+    }
+solutionFiles:
+  fares.ts: |
+    export type Route = { from: string; to: string };
+    export type Fare = { amount: number; currency: "EUR" };
+
+    export function makeFareDesk(price: (route: Route) => number) {
+      const amounts = new Map<string, number>();
+      return {
+        quote(route: Route): Fare {
+          const key = JSON.stringify([route.from, route.to]);
+          if (!amounts.has(key)) amounts.set(key, price(route));
+          return { amount: amounts.get(key)!, currency: "EUR" };
+        },
+      };
+    }
+tests:
+  fares.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { makeFareDesk, type Route } from "./fares";
+
+    // A stand-in for the slow pricing service.
+    const pricing = () => vi.fn((r: Route) => r.from.length * 10 + r.to.length);
+
+    describe("quote", () => {
+      it("quotes the fare for a route", () => {
+        const desk = makeFareDesk(pricing());
+        expect(desk.quote({ from: "north", to: "pier" })).toEqual({ amount: 54, currency: "EUR" });
+      });
+
+      it("prices the same route object once", () => {
+        const price = pricing();
+        const desk = makeFareDesk(price);
+        const route = { from: "north", to: "pier" };
+        desk.quote(route);
+        desk.quote(route);
+        expect(price).toHaveBeenCalledTimes(1);
+      });
+
+      it("prices different routes separately", () => {
+        const price = pricing();
+        const desk = makeFareDesk(price);
+        expect(desk.quote({ from: "north", to: "pier" }).amount).toBe(54);
+        expect(desk.quote({ from: "pier", to: "market" }).amount).toBe(46);
+        expect(price).toHaveBeenCalledTimes(2);
+      });
+    });
+detectors:
+  fares.checks.test.ts: |
+    import { describe, it, expect, vi } from "vitest";
+    import { makeFareDesk, type Route } from "./fares";
+
+    const pricing = () => vi.fn((r: Route) => r.from.length * 10 + r.to.length);
+
+    describe("quote", () => {
+      it("prices a route once, even from a new object", () => {
+        const price = pricing();
+        const desk = makeFareDesk(price);
+        desk.quote({ from: "north", to: "pier" });
+        desk.quote({ from: "north", to: "pier" });
+        expect(price).toHaveBeenCalledTimes(1);
+      });
+
+      it("hands each caller its own fare", () => {
+        const desk = makeFareDesk(pricing());
+        const first = desk.quote({ from: "north", to: "pier" });
+        first.amount = first.amount / 2;
+        expect(desk.quote({ from: "north", to: "pier" }).amount).toBe(54);
+      });
+    });
+briefRubric:
+  - { id: value-key, label: "Keys the cache by from and to, not by the Route object", keywords: ["key", "string", "from and to", "by value", "not the object", "identity", "same stops"] }
+  - { id: once,      label: "Prices each route once",                                keywords: ["once", "cache", "memo", "remember", "not again", "repeat"] }
+  - { id: separate,  label: "Keeps different routes apart",                          keywords: ["different", "separate", "distinct", "each route", "mix up"] }
+  - { id: copy-out,  label: "Callers can't change the cached fare",                  keywords: ["copy", "own fare", "new object", "discount", "mutate", "shared", "change the fare"] }
+patchVariants:
+  - id: c4-low
+    tier: low
+    flaws: [object-key-cache]
+    flawLines: { fares.ts: [5, 8, 9] }
+    echoMessage: "done. fares are cached in a Map keyed by the route, so each route is priced once. ship it?"
+    files:
+      fares.ts: |
+        export type Route = { from: string; to: string };
+        export type Fare = { amount: number; currency: "EUR" };
+
+        export function makeFareDesk(price: (route: Route) => number) {
+          const fares = new Map<Route, Fare>();
+          return {
+            quote(route: Route): Fare {
+              if (!fares.has(route)) fares.set(route, { amount: price(route), currency: "EUR" });
+              return fares.get(route)!;
+            },
+          };
+        }
+  - id: c4-mid
+    tier: mid
+    flaws: [shared-cached-fare]
+    flawLines: { fares.ts: [10] }
+    echoMessage: "done. the cache is keyed by \"from -> to\", so any Route object with the same stops hits it. ship it?"
+    files:
+      fares.ts: |
+        export type Route = { from: string; to: string };
+        export type Fare = { amount: number; currency: "EUR" };
+
+        export function makeFareDesk(price: (route: Route) => number) {
+          const fares = new Map<string, Fare>();
+          return {
+            quote(route: Route): Fare {
+              const key = `${route.from} -> ${route.to}`;
+              if (!fares.has(key)) fares.set(key, { amount: price(route), currency: "EUR" });
+              return fares.get(key)!;
+            },
+          };
+        }
+  - id: c4-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. amounts are cached under a string key built from both stops, and every caller gets a fresh fare object."
+    files:
+      fares.ts: |
+        export type Route = { from: string; to: string };
+        export type Fare = { amount: number; currency: "EUR" };
+
+        export function makeFareDesk(price: (route: Route) => number) {
+          const amounts = new Map<string, number>();
+          return {
+            quote(route: Route): Fare {
+              const key = JSON.stringify([route.from, route.to]);
+              if (!amounts.has(key)) amounts.set(key, price(route));
+              return { amount: amounts.get(key)!, currency: "EUR" };
+            },
+          };
+        }
+ownershipQuestions:
+  - id: q-map
+    skill: references
+    kind: multiple-choice
+    prompt: "What does `new Map([[{ from: \"a\", to: \"b\" }, 5]]).get({ from: \"a\", to: \"b\" })` return?"
+    choices:
+      - "5"
+      - "undefined"
+      - "null"
+      - "It throws"
+    answer: 1
+  - id: q-why
+    kind: explain
+    prompt: "Why did the low-tier cache price every request again, and what makes a better key?"
+    rubric:
+      - { id: identity, label: "Map compares object keys by identity, and each request is a new object", keywords: ["identity", "same object", "reference", "===", "new object", "not by value", "contents"] }
+      - { id: key,      label: "Build the key from the values, e.g. a string made from from and to", keywords: ["string", "from and to", "value", "primitive", "json.stringify", "template literal", "build a key"] }
+  - id: q-shared
+    kind: multiple-choice
+    prompt: "With the mid-tier patch, one caller halves `fare.amount` for a discount. What does the next caller for that route see?"
+    choices:
+      - "The full fare: each caller gets a copy"
+      - "The halved fare: the cache handed out the object it stores"
+      - "An error: cached objects are read-only"
+      - "A fresh price, because changing the fare clears the cache"
+    answer: 1
+  - id: q-set
+    kind: multiple-choice
+    prompt: "`const seen = new Set(); seen.add({ id: 1 }); seen.add({ id: 1 });` What is `seen.size`?"
+    choices:
+      - "1"
+      - "2"
+      - "0"
+      - "It throws"
+    answer: 1

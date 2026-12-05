@@ -11,6 +11,8 @@ export interface Me {
     handle: string | null;
     email: string;
     image: string | null;
+    /** Generated avatar seed; null means the user id (lib/avatar.ts avatarSeedOf). */
+    avatarSeed: string | null;
     xp: number;
     rank: string;
     aiUsage: string | null;
@@ -25,6 +27,8 @@ export interface Me {
   progress?: Record<string, MissionProgress>;
   incidents?: { id: string; attemptId: string; missionId: string; firedAt: string | null }[];
   merged?: boolean;
+  /** Opens /admin (lib/admin.ts). */
+  isAdmin?: boolean;
 }
 
 let cache: Promise<Me> | null = null;

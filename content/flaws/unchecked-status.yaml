@@ -1,0 +1,13 @@
+id: unchecked-status
+category: status-handling
+title: reads the body without checking the status
+explanation: >-
+  fetch-style requests resolve for every status, 500 and 503 included. Without a look at res.ok
+  or res.status, an error answer is parsed as if it were data: an HTML error page throws a
+  confusing SyntaxError, and a JSON error body passes for a real result.
+incident: "Pilots saw \"Unexpected token 'S'\" during the outage instead of \"tide service down\". Support spent an hour on the wrong problem."
+mutation: { kind: remove, text: "if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);" }
+defaultDelayMissions: 1
+detectorTests:
+  - rejects on a server error
+  - rejects when a page fails

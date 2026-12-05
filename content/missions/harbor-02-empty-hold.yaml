@@ -1,0 +1,216 @@
+id: h2-empty-hold
+district: harbor
+sortOrder: 2
+skills: [status-codes]
+type: assisted
+title: Nothing in the Hold
+objective: >-
+  The harbor's request helper reads every answer the way the server meant it, empty or not.
+spec:
+  context: >-
+    Every screen in the harbor office talks to the bookings API through one helper, call. Two
+    things went wrong this week. Cancelling a crane booking crashed the berth screen with
+    "Unexpected end of JSON input", although the cancel worked. And when the gateway in front of
+    the API went down, people saw "Unexpected token '<'" instead of being told the API was down.
+  stages: [requirements, implementation, review, testing]
+  requirements:
+    - id: R1
+      given: the API answers 2xx with a JSON body
+      when: call resolves
+      then: it resolves with the parsed body
+    - id: R2
+      given: the API answers 204 No Content
+      when: call resolves
+      then: it resolves with null and doesn't try to parse a body that isn't there
+    - id: R3
+      given: 'the API answers an error status with a JSON body like { "error": "berth 4 is taken" }'
+      when: call settles
+      then: it rejects with an Error carrying that message
+    - id: R4
+      given: an error answer that isn't JSON, like the gateway's HTML error page
+      when: call settles
+      then: it rejects with an Error that names the status, like "HTTP 502", never a JSON parse error
+    - id: R5
+      given: a body is passed
+      when: the request is sent
+      then: it goes out as JSON, with Content-Type application/json
+  constraints:
+    - 'call(method, path, body?) keeps its signature.'
+    - 'A response body can be read only once (text() or json(), not both).'
+  nonGoals:
+    - Retrying failed requests.
+    - Parsing formats other than JSON and plain text.
+hints:
+  - "Which statuses come with no body at all? Check for them before you parse."
+  - "The server tells you what it sent. res.headers.get(\"content-type\") is worth a look before you call json()."
+echoWhy:
+  - "our api only ever speaks json, so res.json() is always safe."
+  - "every error from the api has an error field. data.error covers it."
+  - "a 204 still resolves, so json() is fine there."
+starterFiles:
+  client.ts: |
+    import { api } from "api";
+
+    // Send a request to the bookings API and read the answer.
+    // 204 -> null. JSON errors -> their message. Other errors -> "HTTP <status>".
+    export async function call(method: string, path: string, body?: unknown) {
+      const res = await api.http(method, path, { body: JSON.stringify(body) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      return data;
+    }
+solutionFiles:
+  client.ts: |
+    import { api } from "api";
+
+    export async function call(method: string, path: string, body?: unknown) {
+      const res = await api.http(method, path, {
+        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      });
+      if (res.status === 204) return null;
+      const isJson = (res.headers.get("content-type") ?? "").includes("application/json");
+      const data = isJson ? await res.json() : await res.text();
+      if (!res.ok) throw new Error(isJson && data?.error ? data.error : `HTTP ${res.status}`);
+      return data;
+    }
+tests:
+  client.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { call } from "./client";
+
+    describe("call", () => {
+      it("returns the parsed JSON body", async () => {
+        api.reset();
+        api.route("GET /bookings/7", { status: 200, body: { id: 7, berth: "4" } });
+        await expect(call("GET", "/bookings/7")).resolves.toEqual({ id: 7, berth: "4" });
+      });
+
+      it("sends the body as JSON", async () => {
+        api.reset();
+        api.route("POST /bookings", (req) => ({ status: 201, body: { id: 8, ...JSON.parse(req.body!) } }));
+        await expect(call("POST", "/bookings", { berth: "5" })).resolves.toEqual({ id: 8, berth: "5" });
+        expect(api.requests[0]!.headers["content-type"]).toBe("application/json");
+      });
+
+      it("rejects with the server's error message", async () => {
+        api.reset();
+        api.route("POST /bookings", { status: 409, body: { error: "berth 4 is taken" } });
+        await expect(call("POST", "/bookings", { berth: "4" })).rejects.toThrow("berth 4 is taken");
+      });
+    });
+detectors:
+  client.checks.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { api } from "api";
+    import { call } from "./client";
+
+    describe("call", () => {
+      it("resolves null for 204 No Content", async () => {
+        api.reset();
+        api.route("DELETE /bookings/7", { status: 204 });
+        await expect(call("DELETE", "/bookings/7")).resolves.toBe(null);
+      });
+
+      it("reports an HTML error page by its status", async () => {
+        api.reset();
+        api.route("GET /bookings/7", {
+          status: 502,
+          body: "<html><body><h1>502 Bad Gateway</h1></body></html>",
+          headers: { "Content-Type": "text/html" },
+        });
+        await expect(call("GET", "/bookings/7")).rejects.toThrow("HTTP 502");
+      });
+    });
+briefRubric:
+  - { id: no-content, label: "Handles 204 No Content without parsing",         keywords: ["204", "no content", "empty body", "no body", "empty"] }
+  - { id: type,       label: "Checks Content-Type before parsing JSON",        keywords: ["content-type", "content type", "html", "not json", "header", "text/html"] }
+  - { id: errors,     label: "Turns error statuses into clear errors",         keywords: ["error message", "status", "502", "4xx", "5xx", "res.ok", "ok"] }
+  - { id: send-json,  label: "Sends the body as JSON with its Content-Type",   keywords: ["json.stringify", "application/json", "send json", "request body", "content-type"] }
+patchVariants:
+  - id: h2-low
+    tier: low
+    flaws: [json-on-empty-body, error-page-as-json]
+    flawLines: { client.ts: [8, 9] }
+    echoMessage: "done. the body goes out as json and every answer is parsed the same way, so screens get one shape. ship it?"
+    files:
+      client.ts: |
+        import { api } from "api";
+
+        export async function call(method: string, path: string, body?: unknown) {
+          const res = await api.http(method, path, {
+            body: body === undefined ? undefined : JSON.stringify(body),
+            headers: { "Content-Type": "application/json" },
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+          return data;
+        }
+  - id: h2-mid
+    tier: mid
+    flaws: [json-on-empty-body]
+    flawLines: { client.ts: [12] }
+    echoMessage: "done. error answers are checked for json first, so a gateway page reports its status. ship it?"
+    files:
+      client.ts: |
+        import { api } from "api";
+
+        export async function call(method: string, path: string, body?: unknown) {
+          const res = await api.http(method, path, {
+            body: body === undefined ? undefined : JSON.stringify(body),
+            headers: { "Content-Type": "application/json" },
+          });
+          if (!res.ok) {
+            const isJson = (res.headers.get("content-type") ?? "").includes("application/json");
+            throw new Error(isJson ? (await res.json()).error : `HTTP ${res.status}`);
+          }
+          return res.json();
+        }
+  - id: h2-high
+    tier: high
+    flaws: []
+    flawLines: {}
+    echoMessage: "done. 204 resolves null, the content-type decides how to read the body, and errors name their status."
+    files:
+      client.ts: |
+        import { api } from "api";
+
+        export async function call(method: string, path: string, body?: unknown) {
+          const res = await api.http(method, path, {
+            body: body === undefined ? undefined : JSON.stringify(body),
+            headers: body === undefined ? {} : { "Content-Type": "application/json" },
+          });
+          if (res.status === 204) return null;
+          const isJson = (res.headers.get("content-type") ?? "").includes("application/json");
+          const data = isJson ? await res.json() : await res.text();
+          if (!res.ok) throw new Error(isJson && data?.error ? data.error : `HTTP ${res.status}`);
+          return data;
+        }
+ownershipQuestions:
+  - id: q-204
+    skill: status-codes
+    kind: multiple-choice
+    prompt: "A DELETE answers 204 No Content. What does `await res.json()` do?"
+    choices:
+      - "Resolves with null"
+      - "Resolves with an empty object"
+      - "Rejects with a SyntaxError: there is no body to parse"
+      - "Resolves with undefined"
+    answer: 2
+  - id: q-type
+    kind: explain
+    prompt: "Why look at Content-Type before parsing an error answer as JSON?"
+    rubric:
+      - { id: not-json, label: "Error answers often aren't JSON: a gateway, proxy or load balancer sends its own HTML page", keywords: ["html", "gateway", "proxy", "load balancer", "not json", "error page", "nginx", "cdn"] }
+      - { id: hides,    label: "Parsing it throws a SyntaxError that hides the real status from the user and the logs", keywords: ["syntaxerror", "syntax error", "unexpected token", "hides", "lose", "status", "real error", "misleading", "parse error"] }
+  - id: q-review
+    kind: write
+    artifact: review-comment
+    prompt: >-
+      You're rejecting Echo's low-tier patch. Write the review comment you'd leave on it, the way
+      you'd write it to a teammate.
+    rubric:
+      - { id: empty,  label: "Points out that 204 (and other empty answers) has no body to parse", stage: review, keywords: ["204", "no content", "empty", "no body", "end of json"] }
+      - { id: html,   label: "Points out that an HTML error page makes json() throw before the status check", stage: review, keywords: ["html", "content-type", "gateway", "502", "unexpected token", "not json"] }
+      - { id: ask,    label: "Says what change would get it approved", stage: review, keywords: ["instead", "should", "please", "check", "before", "change"] }

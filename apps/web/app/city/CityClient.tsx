@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ListOrdered, Timer, X } from "lucide-react";
+import { CalendarDays, ListOrdered, Timer, Trophy, X } from "lucide-react";
 import { districts } from "@underhood/content";
 import { useMe, type Me } from "@/lib/client/me";
 import { TopBar } from "@/components/shell/TopBar";
@@ -10,21 +10,34 @@ import { GuestReminder, IncidentBanner } from "@/components/city/Banners";
 import { DistrictWaitlist } from "@/components/city/DistrictWaitlist";
 import { LearningCheckCard } from "@/components/city/LearningCheck";
 import { SignInCard } from "@/components/auth/SignInCard";
+import { WeeklyChallengeCard } from "@/components/challenges/WeeklyChallengeCard";
 import { MISSION_TYPES } from "@/components/game/missionTypes";
 import { Modal } from "@/components/ui/Modal";
 import { buttonClass } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { nextMission, nodeState, ordered } from "@/lib/client/progress";
 
-const loopMissions = ordered.filter((m) => m.district === "loop");
 const isCleared = (me: Me | null, id: string) => ["passed", "mastered"].includes(me?.progress?.[id]?.status ?? "");
+const openDistricts = districts.filter((d) => d.isOpen).sort((a, b) => a.sortOrder - b.sortOrder);
+type DistrictId = (typeof districts)[number]["id"];
 
-/** Where the player stands in The Loop: missions cleared and the next building to enter. */
-function loopStatus(me: Me | null) {
-  const done = loopMissions.filter((m) => isCleared(me, m.id)).length;
-  const incident = me?.incidents?.[0];
-  const nextM = me?.user ? loopMissions.find((m) => ["available", "in_progress"].includes(nodeState(me, m.id))) : loopMissions[0];
-  return { done, total: loopMissions.length, incident, nextM, inProgress: !!(me?.user && nextM && nodeState(me, nextM.id) === "in_progress") };
+/** Where the player stands in one district: missions cleared and the next building to enter. */
+function districtStatus(me: Me | null, id: string) {
+  const list = ordered.filter((m) => m.district === id);
+  const done = list.filter((m) => isCleared(me, m.id)).length;
+  const nextM = me?.user ? list.find((m) => ["available", "in_progress", "incident"].includes(nodeState(me, m.id))) : list[0];
+  const idx = openDistricts.findIndex((d) => d.id === id);
+  const before = openDistricts.slice(0, idx).flatMap((d) => ordered.filter((m) => m.district === d.id));
+  // Reached: every district before it is done, or the player already has progress here.
+  const reached = idx <= 0 || before.every((m) => isCleared(me, m.id)) || list.some((m) => !!me?.progress?.[m.id]);
+  return { id, done, total: list.length, nextM, reached, inProgress: !!(me?.user && nextM && nodeState(me, nextM.id) === "in_progress") };
+}
+
+/** The district the player is working in: where their next mission is, else the last open one. */
+function currentStatus(me: Me | null) {
+  const all = openDistricts.map((d) => districtStatus(me, d.id));
+  const cur = all.find((x) => x.reached && x.done < x.total) ?? all[all.length - 1]!;
+  return { ...cur, incident: me?.incidents?.[0], all };
 }
 
 function Meter({ value, max, label }: { value: number; max: number; label: string }) {
@@ -43,11 +56,15 @@ export function CityClient() {
     if (me?.user && !localStorage.getItem("underhood.coach.city")) setCoach(true);
   }, [me]);
   const dismissCoach = () => (localStorage.setItem("underhood.coach.city", "1"), setCoach(false));
-  const s = loopStatus(me);
+  const s = currentStatus(me);
+  const statusOf = (id: string) => s.all.find((x) => x.id === id);
+  const incidentDistricts = [...new Set((me?.incidents ?? []).map((i) => ordered.find((m) => m.id === i.missionId)?.district).filter(Boolean))] as DistrictId[];
 
   /** The district card under the map: what the hovered (or pinned) district is, and where it stands. */
-  const card = (id: (typeof districts)[number]["id"], close: (() => void) | null) => {
+  const card = (id: DistrictId, close: (() => void) | null) => {
     const d = districts.find((x) => x.id === id)!;
+    const ds = statusOf(id);
+    const prev = openDistricts[openDistricts.findIndex((x) => x.id === id) - 1];
     return (
       <div
         key={id}
@@ -72,27 +89,33 @@ export function CityClient() {
           </p>
           {!d.isOpen && <p className="mt-2 text-small text-text-subtle">Districts open one at a time, in city order.</p>}
         </div>
-        {d.isOpen ? (
+        {d.isOpen && ds ? (
           <div className="pr-2">
             <p className="flex justify-between text-small">
               <span className="text-text-secondary">Missions passed</span>
               <span className="font-mono">
-                {s.done}/{s.total}
+                {ds.done}/{ds.total}
               </span>
             </p>
             <div className="mt-1.5">
-              <Meter value={s.done} max={s.total} label="Missions passed in The Loop" />
+              <Meter value={ds.done} max={ds.total} label={`Missions passed in ${d.name}`} />
             </div>
-            {s.incident ? (
+            {incidentDistricts.includes(id) ? (
               <p className="mt-3 truncate text-small text-status-incident">An incident is waiting to be traced.</p>
-            ) : s.nextM && (
-              <p className="mt-3 truncate text-small">
-                <span className="text-text-secondary">{s.inProgress ? "In progress: " : "Next: "}</span>
-                mission {s.nextM.sortOrder}, {s.nextM.title}
-              </p>
+            ) : !ds.reached && prev ? (
+              <p className="mt-3 truncate text-small text-text-secondary">Opens after {prev.name}.</p>
+            ) : ds.total > 0 && ds.done === ds.total ? (
+              <p className="mt-3 truncate text-small text-text-secondary">Every building is lit.</p>
+            ) : (
+              ds.nextM && (
+                <p className="mt-3 truncate text-small">
+                  <span className="text-text-secondary">{ds.inProgress ? "In progress: " : "Next: "}</span>
+                  mission {ds.nextM.sortOrder}, {ds.nextM.title}
+                </p>
+              )
             )}
-            <Link href="/city/loop" className={buttonClass("secondary", "sm", "mt-3")}>
-              Enter the district
+            <Link href={`/city/${id}`} className={buttonClass(ds.reached ? "secondary" : "ghost", "sm", "mt-3")}>
+              {ds.reached ? "Enter the district" : "Look around"}
             </Link>
           </div>
         ) : (
@@ -110,10 +133,19 @@ export function CityClient() {
       <main className="mx-auto grid max-w-[1280px] grid-cols-[minmax(0,1fr)_360px] items-start gap-10 px-6 pt-8 pb-16">
         <section aria-label="City map">
           <p className="font-mono text-[11px] tracking-[0.08em] text-text-subtle uppercase">the city</p>
-          <h1 className="font-display text-display-sm font-semibold">Six districts. One is awake.</h1>
-          <p className="text-text-secondary">The Loop is open. Hover the others to see what they will teach.</p>
+          <h1 className="font-display text-display-sm font-semibold">
+            {districts.length} districts. {openDistricts.length} {openDistricts.length === 1 ? "is" : "are"} awake.
+          </h1>
+          <p className="text-text-secondary">
+            One street, in order: {openDistricts.map((d) => d.name).join(", then ")}. Each district lights up as you restore it.
+          </p>
           <div className="mt-2">
-            <CityMap card={card} label="Districts" incidents={s.incident ? ["loop"] : []} />
+            <CityMap
+              card={card}
+              label="Districts"
+              incidents={incidentDistricts}
+              progress={Object.fromEntries(s.all.map((x) => [x.id, { done: x.done, total: x.total, reached: x.reached }]))}
+            />
           </div>
         </section>
 
@@ -132,12 +164,18 @@ export function CityClient() {
               </Link>
             ))}
           </nav>
+          <WeeklyChallengeCard />
+          <Link href="/leaderboard" className="group flex items-center gap-3 rounded-lg border border-border-default bg-bg-surface px-3 py-2.5 transition-colors duration-[var(--uh-duration-fast)] hover:border-border-strong hover:bg-bg-raised">
+            <Trophy size={18} strokeWidth={1.5} className="text-text-secondary group-hover:text-brand-amber" aria-hidden />
+            <span className="text-small font-semibold">Leaderboard</span>
+            <span className="ml-auto text-[12px] text-text-subtle">This week and all time</span>
+          </Link>
           {/* One tip at a time: the first-visit coach note, then the learning check. */}
           {coach ? (
             <div role="note" className="relative rounded-lg border border-echo-violet/70 bg-bg-surface p-4 motion-safe:animate-[uh-in_300ms_var(--ease-ui)]">
               <p className="font-mono text-[11px] tracking-[0.08em] text-echo-violet uppercase">tip</p>
               <p className="mt-1 text-small">
-                <span className="font-semibold">Mission 1 is a Manual mission.</span> Echo is locked, and that&apos;s the point.
+                <span className="font-semibold">Manual missions lock Echo.</span> You write the code yourself, and that&apos;s the point.
               </p>
               <button onClick={dismissCoach} className="mt-2 text-small text-text-secondary underline hover:text-text-primary">
                 Got it
@@ -156,10 +194,11 @@ export function CityClient() {
 }
 
 /** The one primary card: continue where you left off. */
-function ContinueCard({ me, s }: { me: Me | null; s: ReturnType<typeof loopStatus> }) {
+function ContinueCard({ me, s }: { me: Me | null; s: ReturnType<typeof currentStatus> }) {
+  const name = districts.find((d) => d.id === s.id)?.name ?? "The district";
+  const allDone = s.all.every((x) => x.total > 0 && x.done === x.total);
   const next = me?.user ? nextMission(me) : null;
   const guest = !!me && !me.user;
-  const allDone = s.done === s.total;
   const m = s.nextM;
   const eyebrow = s.incident ? "incident" : guest ? "start here" : allDone ? "district restored" : s.inProgress ? "continue" : s.done ? "next up" : "your first shift";
   return (
@@ -180,9 +219,9 @@ function ContinueCard({ me, s }: { me: Me | null; s: ReturnType<typeof loopStatu
       ) : allDone ? (
         <>
           <h2 id="continue-title" className="mt-1 font-display text-heading font-semibold">
-            Every building in The Loop is lit
+            Every open district is restored
           </h2>
-          <p className="mt-1 text-small text-text-secondary">Chase Mastered on a retry, or sit the certification exam.</p>
+          <p className="mt-1 text-small text-text-secondary">Chase Mastered on a retry, sit a certification exam, or take this week&apos;s challenge.</p>
         </>
       ) : m ? (
         <>
@@ -190,7 +229,7 @@ function ContinueCard({ me, s }: { me: Me | null; s: ReturnType<typeof loopStatu
             {m.title}
           </h2>
           <p className="mt-0.5 text-small text-text-secondary">
-            The Loop · mission {m.sortOrder} · {MISSION_TYPES[m.type].label}
+            {name} · mission {m.sortOrder} · {MISSION_TYPES[m.type].label}
           </p>
           <p className="mt-3 line-clamp-2 text-small">{m.objective}</p>
         </>
@@ -199,7 +238,7 @@ function ContinueCard({ me, s }: { me: Me | null; s: ReturnType<typeof loopStatu
         <>
           <div className="mt-4 flex items-center gap-3">
             <div className="flex-1">
-              <Meter value={s.done} max={s.total} label="Missions passed in The Loop" />
+              <Meter value={s.done} max={s.total} label={`Missions passed in ${name}`} />
             </div>
             <span className="font-mono text-small text-text-secondary">
               {s.done}/{s.total}
@@ -215,12 +254,12 @@ function ContinueCard({ me, s }: { me: Me | null; s: ReturnType<typeof loopStatu
                 Play the first mission
               </Link>
             ) : allDone ? (
-              <Link href="/exam/loop" className={buttonClass("primary", "md")}>
+              <Link href={`/exam/${s.id}`} className={buttonClass("primary", "md")}>
                 Certification exam
               </Link>
             ) : null}
-            <Link href="/city/loop" className={buttonClass("secondary", "md")}>
-              Enter The Loop
+            <Link href={`/city/${s.id}`} className={buttonClass("secondary", "md")}>
+              Enter {name}
             </Link>
           </div>
         </>

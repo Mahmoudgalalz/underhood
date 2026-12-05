@@ -1,3 +1,4 @@
+import { flawCategory } from "@underhood/content/schema";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { schema } from "@underhood/db";
@@ -7,7 +8,7 @@ import { error, json } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
-const category = z.enum(["race-condition", "missing-await", "unhandled-rejection", "off-by-one", "wrong-api", "other"]);
+const category = flawCategory;
 const Body = z
   .object({
     verdict: z.enum(["approve", "reject"]),

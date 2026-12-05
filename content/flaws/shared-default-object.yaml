@@ -1,0 +1,11 @@
+id: shared-default-object
+category: shared-mutation
+title: hands out the shared defaults object
+explanation: >-
+  With no overrides, the caller gets DEFAULTS itself rather than a copy. The first job that
+  changes its settings changes the defaults for every job after it.
+incident: "One job set retries to 0 while it ran. Every job after it gave up on its first failure."
+mutation: { kind: replace, from: "return { ...DEFAULTS, ...overrides };", to: "return Object.keys(overrides).length ? { ...DEFAULTS, ...overrides } : DEFAULTS;" }
+defaultDelayMissions: 1
+detectorTests:
+  - gives each job its own settings object

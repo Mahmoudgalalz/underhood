@@ -19,6 +19,8 @@ export function publicMission(m: Mission) {
     phases: PHASES[m.type],
     weights: WEIGHTS[m.type],
     briefDraft: m.briefDraft ?? null,
+    /** Flaw types offered on Reject (the mission's, else its district's). */
+    categories: m.categories ?? ["race-condition", "missing-await", "unhandled-rejection", "off-by-one", "wrong-api", "other"],
   };
 }
 export type PublicMissionData = ReturnType<typeof publicMission>;

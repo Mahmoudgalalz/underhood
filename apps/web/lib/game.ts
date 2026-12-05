@@ -39,11 +39,17 @@ export async function progress(userId: string) {
 }
 
 /** SPEC-GAP: missions unlock in order; mission N needs mission N-1 passed. */
+/**
+ * Missions are one street through the city: The Core, then The Loop, then The Harbor (content
+ * order). A mission opens when the one before it is passed, across district lines. A mission the
+ * player already has an attempt on stays open, so progress made before a district was added in
+ * front of it isn't taken away.
+ */
 export function isUnlocked(missionId: string, best: Awaited<ReturnType<typeof progress>>) {
-  const list = [...missions].sort((a, b) => a.sortOrder - b.sortOrder);
+  const list = [...missions].sort((a, b) => a.order - b.order);
   const i = list.findIndex((m) => m.id === missionId);
   if (i < 0) return false;
-  if (i === 0) return true;
+  if (i === 0 || best.has(missionId)) return true;
   const prev = best.get(list[i - 1]!.id)?.status;
   return prev === "passed" || prev === "mastered";
 }

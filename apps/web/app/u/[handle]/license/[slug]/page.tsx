@@ -9,6 +9,7 @@ import { LicenseBadge } from "@/components/game/LicenseBadge";
 import { PageViewed, ShareBar } from "@/components/share/ShareBar";
 import { PublicShell, sectionLabel } from "@/components/share/PublicShell";
 import { RankChip } from "@/components/ui/Game";
+import { Avatar } from "@/components/ui/Avatar";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,8 @@ export default async function LicensePage({ params }: Params) {
             <p className={sectionLabel}>delegation license{district ? ` · ${district.name}` : ""}</p>
             <h1 className="font-display text-display-sm font-semibold">{lic.name}</h1>
             <div className="flex items-center gap-3 max-sm:justify-center">
-              <Link href={`/u/${p.handle}`} className="font-semibold underline-offset-4 hover:underline">
+              <Link href={`/u/${p.handle}`} className="flex items-center gap-2 font-semibold underline-offset-4 hover:underline">
+                <Avatar seed={p.avatarSeed} size={24} />
                 {p.handle}
               </Link>
               <RankChip rank={p.level.rank} />
@@ -63,8 +65,12 @@ export default async function LicensePage({ params }: Params) {
           <div>
             <dt className={sectionLabel}>how it was earned</dt>
             <dd className="mt-1 text-text-secondary">
-              Mastered {proof ? <span className="text-text-primary">{proof.title}</span> : "the proof mission"}, a manual mission with Echo locked: the code
-              written by hand, then questions on why it works.
+              Mastered {proof ? <span className="text-text-primary">{proof.title}</span> : "the proof mission"}
+              {proof?.type === "hunt"
+                ? ", a hunt: every false claim Echo made caught against the docs, then questions on why it works."
+                : proof?.type === "outage"
+                  ? ", an outage: Echo dropped out mid-shift and the rest was finished by hand, then questions on why it works."
+                  : ", a manual mission with Echo locked: the code written by hand, then questions on why it works."}
             </dd>
           </div>
           <div>
@@ -87,6 +93,7 @@ export default async function LicensePage({ params }: Params) {
           title: lic.name,
           body: `Proved by hand with the AI locked, before delegating it. Mastered ${proof?.title ?? "the proof mission"}.`,
           handle: p.handle,
+          avatarSeed: p.avatarSeed,
           date: state === "delegated" ? "Delegated to Echo" : "Earned",
           url: withRef(path),
           filename: `underhood-license-${lic.id}.png`,

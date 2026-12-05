@@ -1,0 +1,11 @@
+id: sort-in-place
+category: shared-mutation
+title: sorts the caller's array
+explanation: >-
+  sort reorders the array it is called on. The function sorts the caller's array instead of a
+  copy, so every other part of the app holding that array sees it reordered.
+incident: "After a customer opened their statement, the account's activity feed showed its entries in a different order."
+mutation: { kind: replace, from: "[...entries].sort(", to: "entries.sort(" }
+defaultDelayMissions: 1
+detectorTests:
+  - leaves the entries it was given in their order

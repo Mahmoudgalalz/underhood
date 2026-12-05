@@ -1,0 +1,11 @@
+id: spread-shallow
+category: shallow-copy
+title: spread used as a deep copy
+explanation: >-
+  Spread copies one level. The draft is a new object, but its tasks array is the template's own
+  array, so a task added to the draft is added to the template too.
+incident: "Tomorrow's checklist template had twelve extra tasks on it, all added by yesterday's crews."
+mutation: { kind: replace, from: "structuredClone(template)", to: "{ ...template }" }
+defaultDelayMissions: 1
+detectorTests:
+  - keeps tasks added to the draft out of the template

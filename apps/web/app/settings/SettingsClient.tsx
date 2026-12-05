@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Shuffle } from "lucide-react";
 import { api, ApiError } from "@/lib/client/api";
 import { signOut } from "@/lib/client/auth";
 import { fetchMe, useMe, type Me } from "@/lib/client/me";
 import { getConsent, setConsent, track } from "@/lib/client/analytics";
+import { avatarSeedOf, newAvatarSeed } from "@/lib/avatar";
 import { TopBar } from "@/components/shell/TopBar";
+import { Avatar } from "@/components/ui/Avatar";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Cube } from "@/components/ui/Cube";
 import { Modal } from "@/components/ui/Modal";
@@ -22,6 +25,8 @@ export function SettingsClient() {
   const [del, setDel] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [consent, setConsentState] = useState(false);
+  /** A shuffled seed shown before it is saved. */
+  const [preview, setPreview] = useState<string | null>(null);
   useEffect(() => setConsentState(getConsent() === "granted"), []);
   useEffect(() => {
     if (me && !me.user) router.replace("/signin?next=/settings");
@@ -41,8 +46,10 @@ export function SettingsClient() {
       await api("/api/me", { method: "PATCH", json: patch });
       await reload();
       toast(msg, "success");
+      return true;
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't save that.", "incident");
+      return false;
     }
   };
   const setting = (k: Exclude<keyof Settings, "learningCheck" | "onCall">, v: boolean | number) => {
@@ -60,6 +67,35 @@ export function SettingsClient() {
           <p className="text-small text-text-secondary">
             Signed in as <span className="font-mono text-text-primary">{u.email}</span>
           </p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Avatar seed={preview ?? avatarSeedOf(u)} size={64} label={preview ? "New avatar, not saved yet" : "Your avatar"} className="border border-border-strong" />
+            <span className="min-w-[12rem] flex-1">
+              <span className="block font-semibold">Avatar</span>
+              <span className="text-small text-text-secondary">Shows on your profile, the top bar and leaderboards. Shuffle until you like one, then save it.</span>
+            </span>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setPreview(newAvatarSeed())}>
+                <Shuffle size={16} aria-hidden /> Shuffle avatar
+              </Button>
+              {preview && (
+                <>
+                  <Button
+                    onClick={async () => {
+                      if (await save({ avatarSeed: preview }, "Avatar saved.")) setPreview(null);
+                    }}
+                  >
+                    Save avatar
+                  </Button>
+                  <Button variant="ghost" onClick={() => setPreview(null)}>
+                    Cancel
+                  </Button>
+                </>
+              )}
+            </div>
+            <p className="sr-only" aria-live="polite">
+              {preview ? "New avatar shown. Save to keep it." : ""}
+            </p>
+          </div>
           <form
             className="flex items-end gap-3"
             onSubmit={(e) => {
@@ -115,7 +151,7 @@ export function SettingsClient() {
 
         <Section title="Email">
           <p className="text-small text-text-secondary">
-            Both are off until you turn them on. Every email has a one-click way back here. We write to <span className="font-mono text-text-primary">{u.email}</span>.
+            Incident and on-call emails are off until you turn them on. Every email has a one-click way back here. We write to <span className="font-mono text-text-primary">{u.email}</span>.
           </p>
           <Toggle label="Email me when an incident fires in my city" hint="At most one email per incident." on={!!s.incidentEmail} onChange={(v) => setting("incidentEmail", v)} />
           <Toggle
@@ -123,6 +159,21 @@ export function SettingsClient() {
             hint="Once a week: a 2-minute trace built from patches you approved. Only while you've played in the last 30 days."
             on={!!s.onCallEmail}
             onChange={(v) => setting("onCallEmail", v)}
+          />
+          <Toggle
+            label="Weekly challenge emails"
+            hint="One email when a new weekly challenge opens. On unless you turn it off."
+            on={s.challengeEmail !== false}
+            onChange={(v) => setting("challengeEmail", v)}
+          />
+        </Section>
+
+        <Section title="Leaderboards">
+          <Toggle
+            label="Show me on leaderboards"
+            hint="Off: your handle and avatar stay off the public boards. You still see your own place."
+            on={!s.leaderboardHidden}
+            onChange={(v) => setting("leaderboardHidden", !v)}
           />
         </Section>
 

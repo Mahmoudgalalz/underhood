@@ -7,6 +7,7 @@ import { flaws, missionContent } from "./content";
 import { db } from "./env";
 import { scheduleConsequence, uuidv7 } from "./game";
 import type { SessionUser } from "./session";
+import { xpEvent } from "./xp";
 
 export const GUEST_COOKIE = "uh_guest";
 const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
@@ -89,6 +90,7 @@ export async function mergeGuest(user: SessionUser, guestId: string | null) {
       completedAt: now,
     }),
     db().update(schema.user).set({ xp, rank: rankFor(xp), completedCount: user.completedCount + 1 }).where(eq(schema.user.id, user.id)),
+    ...(b.xp ? [xpEvent(user.id, b.xp, "guest-import", attemptId)] : []),
     ...[scheduleConsequence(user.id, attemptId, [...shipped], user.completedCount + 1)].filter((q) => q !== null),
     cleanup,
   ]);

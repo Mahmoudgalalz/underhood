@@ -39,8 +39,7 @@ const Head = ({ title, sub, xp }: { title: string; sub: string; xp?: number }) =
 );
 
 export default function Home() {
-  const loop = districts.find((d) => d.isOpen);
-  const loopMissions = [...missions].filter((m) => m.district === loop?.id).sort((a, b) => a.sortOrder - b.sortOrder);
+  const openCount = districts.filter((d) => d.isOpen).length;
   const title = (id: string) => missions.find((m) => m.id === id)?.title ?? id;
   return (
     <ShiftProvider>
@@ -64,7 +63,7 @@ export default function Home() {
           )}
         >
           <div className="max-sm:order-1 max-sm:px-4 max-sm:pt-10 max-sm:pb-2">
-            <p className="font-mono text-small font-medium text-brand-amber">Night shift · District 01: The Loop</p>
+            <p className="font-mono text-small font-medium text-brand-amber">Night shift · District 02: The Loop</p>
             <h1 className="mt-[18px] mb-5 font-display text-[clamp(40px,6vw,68px)] leading-[1.05] font-semibold tracking-[-0.02em] text-balance">
               Your AI built the city. Can you keep it running?
             </h1>
@@ -119,10 +118,10 @@ export default function Home() {
         </Band>
 
         <Band id="city" alt>
-          <Head title="Six districts. One is open." sub={`Each district is one fundamental. ${loop?.name ?? "The Loop"} is lit; the rest are still in fog. Scout one.`} xp={10} />
+          <Head title={`Six districts. ${openCount === 1 ? "One is" : `${["Zero", "One", "Two", "Three", "Four", "Five", "Six"][openCount]} are`} open.`} sub={`Each district is one fundamental, played in order: ${districts.filter((d) => d.isOpen).sort((a, b) => a.sortOrder - b.sortOrder).map((d) => d.name).join(", ")}. The rest are still in fog. Scout one.`} xp={10} />
           <CityScout
             districts={[...districts].sort((a, b) => a.sortOrder - b.sortOrder)}
-            missions={loopMissions.map((m) => ({ id: m.id, title: m.title, type: m.type }))}
+            missions={[...missions].sort((a, b) => a.order - b.order).filter((m) => districts.some((d) => d.isOpen && d.id === m.district)).map((m) => ({ id: m.id, title: m.title, type: m.type, district: m.district, sortOrder: m.sortOrder }))}
           />
         </Band>
 

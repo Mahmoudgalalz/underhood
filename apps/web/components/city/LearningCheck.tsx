@@ -18,9 +18,10 @@ type Store = { pre?: Result; post?: Result };
 const LOCAL = "underhood.learningCheck";
 const DISMISSED = (w: When) => `underhood.learningCheck.dismissed.${w}`;
 const Q = learningCheck.questions;
-const preMission = ordered.find((m) => m.sortOrder === learningCheck.preAfterMission);
-const nextMission = ordered.find((m) => m.sortOrder === learningCheck.preAfterMission + 1);
-const postMission = ordered.find((m) => m.sortOrder === learningCheck.postAfterMission);
+const preIdx = ordered.findIndex((m) => m.id === learningCheck.preAfterMission);
+const preMission = ordered[preIdx];
+const nextMission = preIdx >= 0 ? ordered[preIdx + 1] : undefined;
+const postMission = ordered.find((m) => m.id === learningCheck.postAfterMission);
 
 const readLocal = (): Store => {
   try {

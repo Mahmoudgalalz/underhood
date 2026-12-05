@@ -7,6 +7,7 @@ import { rankTitle } from "@underhood/game";
 import { getProfile } from "@/lib/profile";
 import { getBadgeStats, rarityLine } from "@/lib/badge-stats";
 import { RankChip, XPBar } from "@/components/ui/Game";
+import { Avatar } from "@/components/ui/Avatar";
 import { LicenseBadge } from "@/components/game/LicenseBadge";
 import { BadgeFrame, frameKind, TierLabel } from "@/components/game/BadgeFrame";
 import { Wordmark } from "@/components/shell/Wordmark";
@@ -42,9 +43,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
       </header>
       <main className="mx-auto max-w-[880px] space-y-8 px-6 py-12">
         <section className="flex items-center gap-6">
-          <div className="flex size-20 items-center justify-center overflow-hidden rounded-full border border-border-strong bg-bg-raised">
-            {p.image ? <img src={p.image} alt="" className="size-full object-cover" /> : <span className="font-display text-display-sm uppercase">{p.handle[0]}</span>}
-          </div>
+          <Avatar seed={p.avatarSeed} size={80} className="border border-border-strong" />
           <div>
             <h1 className="font-display text-display-sm font-semibold">{p.handle}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -59,7 +58,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
 
         <section className="grid grid-cols-3 gap-4" aria-label="Stats">
           <Stat label="Review accuracy" value={accuracy === null ? "–" : `${accuracy}%`} hint={`${p.reviews.correct} of ${p.reviews.total} verdicts right`} />
-          <Stat label="Missions repaired" value={`${done}`} hint={`of ${p.missions.length} in The Loop`} />
+          <Stat label="Missions repaired" value={`${done}`} hint={`of ${p.missions.length} in the city`} />
           <Stat label="Licenses" value={`${p.licenses.filter((l) => l.state !== "locked").length}`} hint={`of ${p.licenses.length}`} />
         </section>
 

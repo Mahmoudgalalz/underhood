@@ -1,6 +1,8 @@
 id: m0-first-shift
-district: loop
+district: core
 sortOrder: 0
+# The first shift is about async, though it opens The Core: offer the flaw types it can have.
+categories: [missing-await, unhandled-rejection, shared-mutation, off-by-one, other]
 type: assisted
 title: First Shift
 objective: >-

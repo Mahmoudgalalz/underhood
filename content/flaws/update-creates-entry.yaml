@@ -1,0 +1,11 @@
+id: update-creates-entry
+category: memory-leak
+title: reading creates an entry
+explanation: >-
+  update uses the get-or-create helper, so an update for a train nobody watches adds an empty
+  entry for it. Every freight train that passes adds one more, and none is ever removed.
+incident: "The board's memory grew fastest at night, when no panel was watching and only freight trains ran."
+mutation: { kind: replace, from: "watchers.get(id) ?? []", to: "listenersOf(id)" }
+defaultDelayMissions: 2
+detectorTests:
+  - does not start tracking a train nobody watches

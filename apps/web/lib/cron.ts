@@ -5,6 +5,7 @@ import { getFlaw } from "./content";
 import { incidentEmail, onCallEmail, sendEmail } from "./email";
 import { cf, db } from "./env";
 import { isoWeek, onCallChallenge } from "./oncall";
+import { sendChallengeAnnouncements } from "./challenge-email";
 
 /**
  * Scheduled jobs, run by the Workers Cron Triggers in wrangler.jsonc through custom-worker.ts,
@@ -12,6 +13,8 @@ import { isoWeek, onCallChallenge } from "./oncall";
  * CPU, 50 subrequests) and Resend's free cap (100 emails a day, shared with magic links):
  *   incidents: hourly, at most INCIDENTS_PER_RUN  -> at most 48 a day
  *   oncall:    daily, at most ONCALL_PER_RUN, each player at most once per ISO week
+ *   challenges: hourly (same trigger as incidents), CHALLENGE_EMAILS_PER_RUN a run and
+ *              CHALLENGE_EMAILS_PER_DAY a day (lib/challenge-email.ts)
  * Raise both once Resend is on a paid plan (docs/LAUNCH.md).
  */
 export const INCIDENTS_PER_RUN = 2;
@@ -76,5 +79,6 @@ export async function sendOnCallDigest() {
   return { candidates: users.length, sent: ok.filter((x) => x.sent).length, week };
 }
 
-export const JOBS = { incidents: sendIncidentEmails, oncall: sendOnCallDigest } as const;
+/** Weekly challenge announcements run on the hourly trigger too (custom-worker.ts), after incidents. */
+export const JOBS = { incidents: sendIncidentEmails, oncall: sendOnCallDigest, challenges: () => sendChallengeAnnouncements() } as const;
 export type Job = keyof typeof JOBS;

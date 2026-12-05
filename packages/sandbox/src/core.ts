@@ -3,7 +3,7 @@
  * the content check calls it in Node. Player code never runs on a server in production.
  */
 import { transform } from "sucrase";
-import { createApi } from "./api";
+import { createApi, TIME_SCALE } from "./api";
 import { createRunner, type TestResult } from "./runner";
 import { installTrace, LoopNeverFinished } from "./trace";
 import type { TraceEvent } from "@underhood/sim";
@@ -17,6 +17,13 @@ export interface ExecuteInput {
   /** File to run when there are no tests (e.g. the ownership "predict the output" snippet). */
   entry?: string;
   testTimeoutMs?: number;
+  /**
+   * "mission": player timers (setTimeout, setInterval, AbortSignal.timeout) run on the api's scaled
+   * clock, so `setTimeout(abort, 5000)` lasts as long as a 5000 ms request. "real": they don't.
+   * Default: mission when any file uses the Harbor's HTTP layer (api.http / api.route), else real,
+   * so The Loop's timer-order lessons keep real 0 ms timers.
+   */
+  clock?: "real" | "mission";
 }
 export interface ExecuteOutput {
   results: TestResult[];
@@ -40,11 +47,12 @@ export async function execute(input: ExecuteInput, g: any = globalThis, hooks: {
   let overflowReject: (e: Error) => void = () => {};
   const overflow = new NativePromise<never>((_, rej) => (overflowReject = rej));
   overflow.catch(() => {});
-  const { tracer, uninstall } = installTrace(g, { onOverflow: () => overflowReject(new LoopNeverFinished()) });
-  const runner = createRunner({ ...tracer.raw, testTimeoutMs: input.testTimeoutMs, onResult: hooks.onResult });
-  const api = createApi({ setTimeout: tracer.raw.setTimeout });
-
   const sources: Files = { ...input.files, ...(input.tests ?? {}) };
+  const missionClock = input.clock ? input.clock === "mission" : Object.values(sources).some((src) => /\bapi\.(?:http|route)\b/.test(src));
+  const { tracer, uninstall } = installTrace(g, { onOverflow: () => overflowReject(new LoopNeverFinished()), timeScale: missionClock ? TIME_SCALE : 1 });
+  const runner = createRunner({ ...tracer.raw, testTimeoutMs: input.testTimeoutMs, onResult: hooks.onResult });
+  const api = createApi(tracer.raw, { emit: (type, queue, id, label) => tracer.emit(type, queue, id, label) });
+
   const compiled = new Map<string, string>();
   const cache = new Map<string, { exports: unknown }>();
   const builtins: Record<string, unknown> = { api: { api, default: api }, vitest: runner.api };

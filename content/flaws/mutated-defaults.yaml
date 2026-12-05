@@ -1,0 +1,11 @@
+id: mutated-defaults
+category: shared-mutation
+title: overrides written into the shared defaults
+explanation: >-
+  Object.assign writes into its first argument. Merging into DEFAULTS changes the defaults
+  themselves, so one job's overrides stay behind for every job that runs after it.
+incident: "The nightly jobs ran with caching off. Nobody had turned it off for them: one job had, three hours earlier, just for itself."
+mutation: { kind: replace, from: "{ ...DEFAULTS, ...overrides }", to: "Object.assign(DEFAULTS, overrides)" }
+defaultDelayMissions: 1
+detectorTests:
+  - does not let overrides from one job leak into the next

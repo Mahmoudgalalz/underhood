@@ -1,0 +1,123 @@
+id: c1-borrowed-board
+district: core
+sortOrder: 1
+type: manual
+title: The Borrowed Board
+license: references
+objective: >-
+  The leaderboard shows the top players without reordering the live roster or changing anyone's score.
+spec:
+  context: >-
+    The arcade keeps one live roster of players, in the order they signed up. The leaderboard and
+    the bonus preview both borrow it. Since they shipped, the roster comes back sorted by score,
+    and previewing a bonus changes the player's real score. Echo is locked for this one.
+  stages: [requirements, implementation, testing]
+  requirements:
+    - id: R1
+      when: topPlayers(roster, n) is called
+      then: it returns the n players with the highest scores, highest first
+    - id: R2
+      given: the roster is in sign-up order
+      when: topPlayers returns
+      then: the roster is still in sign-up order
+    - id: R3
+      when: withBonus(player, bonus) is called
+      then: it returns a player whose score includes the bonus
+    - id: R4
+      when: withBonus returns
+      then: the player passed in still has its old score
+  constraints:
+    - 'topPlayers(roster, n) and withBonus(player, bonus) keep their signatures.'
+    - 'The roster and the player records belong to the caller: read them, never change them.'
+  nonGoals:
+    - Breaking ties between players with the same score.
+    - Validating scores or bonuses.
+hints:
+  - "Array.prototype.sort sorts the array you call it on, and returns that same array."
+  - "To change one field without touching the original, build a new object from the old fields and the new value."
+echoWhy: []
+starterFiles:
+  scores.ts: |
+    export type Player = { name: string; score: number };
+
+    // The n highest scores, highest first. `roster` is the live
+    // scoreboard in sign-up order: it must keep that order.
+    export function topPlayers(roster: Player[], n: number): Player[] {
+      return roster.sort((a, b) => b.score - a.score).slice(0, n);
+    }
+
+    // A preview of the player with a bonus added. The real
+    // player record must keep its score.
+    export function withBonus(player: Player, bonus: number): Player {
+      player.score += bonus;
+      return player;
+    }
+solutionFiles:
+  scores.ts: |
+    export type Player = { name: string; score: number };
+
+    export function topPlayers(roster: Player[], n: number): Player[] {
+      return [...roster].sort((a, b) => b.score - a.score).slice(0, n);
+    }
+
+    export function withBonus(player: Player, bonus: number): Player {
+      return { ...player, score: player.score + bonus };
+    }
+tests:
+  scores.test.ts: |
+    import { describe, it, expect } from "vitest";
+    import { topPlayers, withBonus } from "./scores";
+
+    const roster = () => [
+      { name: "ada", score: 40 },
+      { name: "bo", score: 90 },
+      { name: "cy", score: 70 },
+      { name: "di", score: 10 },
+    ];
+
+    describe("scoreboard", () => {
+      it("returns the top players, highest first", () => {
+        expect(topPlayers(roster(), 2).map((p) => p.name)).toEqual(["bo", "cy"]);
+      });
+
+      it("leaves the roster in sign-up order", () => {
+        const live = roster();
+        topPlayers(live, 2);
+        expect(live.map((p) => p.name)).toEqual(["ada", "bo", "cy", "di"]);
+      });
+
+      it("adds the bonus to the returned player", () => {
+        expect(withBonus({ name: "ada", score: 40 }, 5)).toEqual({ name: "ada", score: 45 });
+      });
+
+      it("leaves the original player record alone", () => {
+        const ada = { name: "ada", score: 40 };
+        withBonus(ada, 5);
+        expect(ada.score).toBe(40);
+      });
+    });
+ownershipQuestions:
+  - id: q-untouched
+    kind: multiple-choice
+    prompt: "Which of these leaves `roster` exactly as it was?"
+    choices:
+      - "`roster.sort(byScore)`"
+      - "`roster.reverse()`"
+      - "`[...roster].sort(byScore)`"
+      - "`roster.splice(0, 3)`"
+    answer: 2
+  - id: q-why
+    kind: explain
+    prompt: "topPlayers never assigns anything to `roster`. Why did the sign-up order still change?"
+    rubric:
+      - { id: same-array, label: "The parameter refers to the caller's array, not a copy", keywords: ["reference", "same array", "same object", "points to", "not a copy", "alias", "caller's array"] }
+      - { id: in-place, label: "sort reorders the array it is called on", keywords: ["in place", "mutates", "modifies", "changes the array", "sort changes", "reorders"] }
+  - id: q-const
+    kind: multiple-choice
+    prompt: "The caller wrote `const roster = [...]`. Does `const` stop topPlayers from sorting it?"
+    choices:
+      - "Yes: a const array can't change"
+      - "No: const stops the variable being reassigned, not the array being changed"
+      - "Only in strict mode"
+      - "Only when the array holds objects"
+    answer: 1

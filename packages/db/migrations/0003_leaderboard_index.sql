@@ -1,0 +1,1 @@
+CREATE INDEX `user_xp_idx` ON `user` (`xp`);

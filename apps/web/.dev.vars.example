@@ -7,3 +7,5 @@ GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 RESEND_API_KEY=
 TURNSTILE_SECRET_KEY=
+# Comma-separated emails that get the admin area (/admin). Optional; user.role = "admin" also works.
+ADMIN_EMAILS=
