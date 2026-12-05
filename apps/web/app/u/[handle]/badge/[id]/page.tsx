@@ -57,7 +57,7 @@ export default async function BadgePage({ params }: Params) {
         </div>
         <div className="flex items-center gap-3 text-small text-text-secondary">
           <Link href={`/u/${p.handle}`} className="flex items-center gap-2 font-semibold text-text-primary underline-offset-4 hover:underline">
-            <Avatar seed={p.avatarSeed} size={24} />
+            <Avatar seed={p.avatarSeed} image={p.avatarImage} size={24} />
             {p.handle}
           </Link>
           <RankChip rank={p.level.rank} />
@@ -77,6 +77,7 @@ export default async function BadgePage({ params }: Params) {
           body: badge.description,
           handle: p.handle,
           avatarSeed: p.avatarSeed,
+          avatarImage: p.avatarImage,
           date: `Earned ${date}`,
           url: withRef(path),
           filename: `underhood-${badge.id}.png`,

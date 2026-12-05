@@ -40,6 +40,7 @@ export function SettingsClient() {
     );
   const u = me.user;
   const s: Settings = u.settings ?? {};
+  const generated = !u.hasGithubPhoto || s.avatarSource === "generated";
 
   const save = async (patch: object, msg = "Saved.") => {
     try {
@@ -68,34 +69,75 @@ export function SettingsClient() {
             Signed in as <span className="font-mono text-text-primary">{u.email}</span>
           </p>
           <div className="flex flex-wrap items-center gap-4">
-            <Avatar seed={preview ?? avatarSeedOf(u)} size={64} label={preview ? "New avatar, not saved yet" : "Your avatar"} className="border border-border-strong" />
+            <Avatar
+              seed={preview ?? avatarSeedOf(u)}
+              image={preview || generated ? null : u.avatarImage}
+              size={64}
+              label={preview ? "New avatar, not saved yet" : "Your avatar"}
+              className="border border-border-strong"
+            />
             <span className="min-w-[12rem] flex-1">
-              <span className="block font-semibold">Avatar</span>
-              <span className="text-small text-text-secondary">Shows on your profile, the top bar and leaderboards. Shuffle until you like one, then save it.</span>
+              <span className="block font-semibold">Picture</span>
+              <span className="text-small text-text-secondary">
+                Shows on your profile, the top bar and leaderboards.{" "}
+                {u.hasGithubPhoto ? "Use your GitHub photo, or a generated avatar you can shuffle." : "Shuffle until you like one, then save it."}
+              </span>
             </span>
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setPreview(newAvatarSeed())}>
-                <Shuffle size={16} aria-hidden /> Shuffle avatar
-              </Button>
-              {preview && (
-                <>
-                  <Button
-                    onClick={async () => {
-                      if (await save({ avatarSeed: preview }, "Avatar saved.")) setPreview(null);
-                    }}
-                  >
-                    Save avatar
-                  </Button>
-                  <Button variant="ghost" onClick={() => setPreview(null)}>
-                    Cancel
-                  </Button>
-                </>
-              )}
-            </div>
+            {u.hasGithubPhoto && (
+              <div role="radiogroup" aria-label="Picture" className="flex rounded-md border border-border-default p-0.5">
+                {(["github", "generated"] as const).map((k) => {
+                  const on = (k === "generated") === generated;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => {
+                        setPreview(null);
+                        if (!on) void save({ settings: { avatarSource: k } }, k === "github" ? "Using your GitHub photo." : "Using your generated avatar.");
+                      }}
+                      className={cx("rounded px-3 py-1.5 text-small", on ? "bg-bg-raised font-semibold text-text-primary" : "text-text-secondary hover:text-text-primary")}
+                    >
+                      {k === "github" ? "GitHub photo" : "Generated"}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {(generated || !u.hasGithubPhoto) && (
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => setPreview(newAvatarSeed())}>
+                  <Shuffle size={16} aria-hidden /> Shuffle avatar
+                </Button>
+                {preview && (
+                  <>
+                    <Button
+                      onClick={async () => {
+                        if (await save({ avatarSeed: preview }, "Avatar saved.")) setPreview(null);
+                      }}
+                    >
+                      Save avatar
+                    </Button>
+                    <Button variant="ghost" onClick={() => setPreview(null)}>
+                      Cancel
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
             <p className="sr-only" aria-live="polite">
               {preview ? "New avatar shown. Save to keep it." : ""}
             </p>
           </div>
+          {u.github && (
+            <Toggle
+              label="Show my GitHub details on my profile"
+              hint={`Name, bio, location, site and a link to github.com/${u.github.login}. Copied from GitHub each time you sign in with it.`}
+              on={s.showGithub !== false}
+              onChange={(v) => setting("showGithub", v)}
+            />
+          )}
           <form
             className="flex items-end gap-3"
             onSubmit={(e) => {

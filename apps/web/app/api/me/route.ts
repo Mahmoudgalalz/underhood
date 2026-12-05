@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { avatarImageOf, isGithubAvatar } from "@/lib/avatar";
 import { and, eq, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { schema } from "@underhood/db";
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
     db().select({ id: schema.userBadges.badgeId }).from(schema.userBadges).where(eq(schema.userBadges.userId, user.id)),
   ]);
   return json({
-    user: { id: user.id, handle: user.handle, email: user.email, image: user.image, avatarSeed: user.avatarSeed, xp: user.xp, rank: user.rank, aiUsage: user.aiUsage, settings: user.settings ?? {} },
+    user: { id: user.id, handle: user.handle, email: user.email, image: user.image, avatarSeed: user.avatarSeed, avatarImage: avatarImageOf(user), hasGithubPhoto: isGithubAvatar(user.image), github: user.github ?? null, xp: user.xp, rank: user.rank, aiUsage: user.aiUsage, settings: user.settings ?? {} },
     nextRank: nextRank(user.xp),
     level: levelInfo(user.xp, user.rank),
     badges: badges.map((b) => b.id),
@@ -64,6 +65,8 @@ const Patch = z.object({
       onCallEmail: z.boolean().optional(),
       leaderboardHidden: z.boolean().optional(),
       challengeEmail: z.boolean().optional(),
+      avatarSource: z.enum(["github", "generated"]).optional(),
+      showGithub: z.boolean().optional(),
       learningCheck: z.object({ pre: LearningScore.optional(), post: LearningScore.optional() }).optional(),
     })
     .optional(),

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Check, Star } from "lucide-react";
+import { Check, ExternalLink, MapPin, Star } from "lucide-react";
 import Link from "next/link";
 import { badges, TIER_LABEL } from "@underhood/content/badges";
 import { rankTitle } from "@underhood/game";
@@ -43,9 +43,30 @@ export default async function ProfilePage({ params }: { params: Promise<{ handle
       </header>
       <main className="mx-auto max-w-[880px] space-y-8 px-6 py-12">
         <section className="flex items-center gap-6">
-          <Avatar seed={p.avatarSeed} size={80} className="border border-border-strong" />
-          <div>
+          <Avatar seed={p.avatarSeed} image={p.avatarImage} size={80} className="border border-border-strong" />
+          <div className="min-w-0">
             <h1 className="font-display text-display-sm font-semibold">{p.handle}</h1>
+            {p.github && (
+              <div className="mt-1 space-y-1">
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-text-secondary">
+                  {p.github.name && <span className="text-text-primary">{p.github.name}</span>}
+                  <a href={`https://github.com/${p.github.login}`} rel="noopener noreferrer me" target="_blank" className="inline-flex items-center gap-1 font-mono underline-offset-4 hover:text-text-primary hover:underline">
+                    github.com/{p.github.login} <ExternalLink size={12} aria-hidden />
+                  </a>
+                  {p.github.location && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin size={12} aria-hidden /> {p.github.location}
+                    </span>
+                  )}
+                  {p.github.blog && (
+                    <a href={p.github.blog} rel="noopener noreferrer nofollow ugc" target="_blank" className="max-w-[28ch] truncate underline-offset-4 hover:text-text-primary hover:underline">
+                      {p.github.blog.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+                    </a>
+                  )}
+                </p>
+                {p.github.bio && <p className="max-w-[60ch] text-small text-text-secondary">{p.github.bio}</p>}
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <RankChip rank={p.level.rank} />
               <span className="font-mono text-small text-text-primary">Lv {p.level.level}</span>

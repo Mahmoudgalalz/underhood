@@ -16,9 +16,10 @@ const AI_USAGE = [
 ] as const;
 type Check = { state: "idle" | "checking" | "ok" | "bad"; reason?: string; suggestions?: string[] };
 
-function prefill(email: string, current: string | null) {
+/** The suggested handle: the current one, else the GitHub username, else the email's local part. */
+function prefill(email: string, current: string | null, githubLogin?: string) {
   if (current) return current;
-  return email.split("@")[0]!.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 20);
+  return (githubLogin ?? email.split("@")[0]!).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 20);
 }
 
 export function WelcomeClient() {
@@ -33,7 +34,7 @@ export function WelcomeClient() {
   useEffect(() => {
     if (!me) return;
     if (!me.user) return router.replace("/signin?next=/welcome");
-    setHandle((h) => h || prefill(me.user!.email, me.user!.handle));
+    setHandle((h) => h || prefill(me.user!.email, me.user!.handle, me.user!.github?.login));
     // A new account lands here exactly once (no handle yet): that is the completed sign-up.
     if (!me.user.handle) {
       try {

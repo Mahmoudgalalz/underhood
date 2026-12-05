@@ -20,6 +20,8 @@ export interface CardSpec {
   handle: string;
   /** The holder's generated avatar, drawn beside the handle. */
   avatarSeed?: string;
+  /** GitHub photo; drawn in place of the generated avatar when it loads (CORS-enabled host). */
+  avatarImage?: string | null;
   date: string;
   url: string;
   filename: string;
@@ -27,6 +29,18 @@ export interface CardSpec {
 
 const colors = tokens.color as unknown as Record<string, Record<string, string>>;
 const c = (n: string) => tokenColor(colors, n);
+
+/** A cross-origin photo for the canvas; GitHub's avatar host sends CORS headers, so it doesn't taint it. */
+function photo(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = `${url}${url.includes("?") ? "&" : "?"}s=120`;
+  });
+}
 
 function svgImage(svg: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -118,7 +132,17 @@ export async function drawCard(spec: CardSpec): Promise<Blob> {
 
   // Holder: avatar (when given), handle and date.
   const tx = spec.avatarSeed ? x + 76 : x;
-  if (spec.avatarSeed) ctx.drawImage(await svgImage(avatarSvg(spec.avatarSeed, 60)), x, H - 146, 60, 60);
+  if (spec.avatarSeed) {
+    const pic = spec.avatarImage ? await photo(spec.avatarImage).catch(() => null) : null;
+    if (pic) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x + 30, H - 116, 30, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(pic, x, H - 146, 60, 60);
+      ctx.restore();
+    } else ctx.drawImage(await svgImage(avatarSvg(spec.avatarSeed, 60)), x, H - 146, 60, 60);
+  }
   ctx.fillStyle = c("text-primary");
   ctx.font = `500 24px ${fontStack("mono")}`;
   ctx.fillText(`@${spec.handle}`, tx, H - 118);

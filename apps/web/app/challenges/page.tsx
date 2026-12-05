@@ -86,7 +86,7 @@ export default async function ChallengesPage() {
                       {p.winners.map((w) => (
                         <li key={w.userId} className="flex items-center gap-2">
                           <span className="font-mono text-text-subtle">#{w.rank}</span>
-                          <Avatar seed={w.avatarSeed} size={20} />
+                          <Avatar seed={w.avatarSeed} image={w.avatarImage} size={20} />
                           <Link href={`/u/${w.handle}`} className="hover:underline">
                             {w.handle}
                           </Link>

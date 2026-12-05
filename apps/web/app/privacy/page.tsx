@@ -50,8 +50,15 @@ export default function Privacy() {
             <td>To sign you in, and for the emails you choose to get. Never shown publicly.</td>
           </tr>
           <tr>
-            <td>From GitHub, if you sign in with it: your GitHub user id, display name, avatar, and the token GitHub returns</td>
-            <td>To sign you in. We ask only for <code>read:user</code> and <code>user:email</code>. We don&apos;t use the token for anything else.</td>
+            <td>
+              From GitHub, if you sign in with it: your GitHub user id, username, display name, photo, bio, location and website (all public on GitHub), and the
+              token GitHub returns
+            </td>
+            <td>
+              To sign you in, and to show your GitHub photo and details on your public profile and on leaderboards. You can switch to a generated avatar and hide the
+              details in Settings. We ask only for <code>read:user</code> and <code>user:email</code>, and use the token only to read your public profile when you
+              sign in.
+            </td>
           </tr>
           <tr>
             <td>Handle, rank, XP, licenses, badges, certificates</td>

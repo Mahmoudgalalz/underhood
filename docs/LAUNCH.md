@@ -104,7 +104,7 @@ The release that takes the city from one district to three: The Core and The Har
 
 | Decision | Recommendation | Why it blocks |
 |---|---|---|
-| Workers plan | **Paid ($5/month)** | The bundle is at 2.86 of 3.00 MiB; one more feature fails the deploy. Paid also gives 10 MiB, 30 s CPU and more crons. |
+| Workers plan | Free is fine for now; **Paid ($5/month)** when growing | Building with webpack instead of Turbopack brought the bundle from 2.98 to 2.22 of 3.00 MiB (Turbopack built the Anthropic SDK into 4 chunks and drizzle into 10). Paid gives 10 MiB, 30 s CPU and more crons. |
 | Resend plan | **Pro (50,000/month)** before the first challenge is published | Challenge emails plus incident emails can pass the free 100 a day and starve sign-in links. Then raise `CHALLENGE_EMAILS_PER_RUN`/`PER_DAY` (lib/challenge-email.ts) to 100/1000 and the cron caps (lib/cron.ts). |
 | Challenge emails default | Keep on, if the legal review agrees; otherwise make it opt-in in `apps/web/lib/challenge-email.ts` (change `coalesce(json_extract(...challengeEmail), 1) != 0` to `= 1` in both places, and the Settings switch's default) | Default-on marketing-style email to EU players may need consent. |
 | Admins | Your own email in `ADMIN_EMAILS` for production and staging | `/admin` is 404 for everyone until one exists. |
@@ -132,7 +132,7 @@ Open a PR from `claude/sleepy-cannon-mpo82o` to `main`, wait for CI (typecheck, 
 pnpm deploy:staging
 ```
 
-This runs the checks, builds, fails if the Worker is over the size limit, applies migrations 0002 and 0003 to the staging D1, deploys, and hits `/api/health`. Then on https://underhood-dev.kroking.dev check by hand:
+This runs the checks, builds, fails if the Worker is over the size limit, applies migrations 0002, 0003 and 0004 (the `github` profile column) to the staging D1, deploys, and hits `/api/health`. Then on https://underhood-dev.kroking.dev check by hand:
 
 - [ ] `/city`: three lit districts, labels `x/7`, `x/11`, `x/6`; the current one pulses.
 - [ ] Play The Core mission 1 to the end; the next building lights, and on finishing c6 the "On to The Loop" button works.

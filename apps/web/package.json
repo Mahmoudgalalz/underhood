@@ -5,8 +5,8 @@
   "scripts": {
     "predev": "node scripts/sync-assets.mjs && tsx scripts/og-images.mts",
     "prebuild": "node scripts/sync-assets.mjs && tsx scripts/og-images.mts",
-    "dev": "next dev --turbopack",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "build:worker": "node scripts/sync-assets.mjs && tsx scripts/og-images.mts && opennextjs-cloudflare build",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "typecheck": "tsc --noEmit",

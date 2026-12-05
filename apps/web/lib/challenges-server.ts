@@ -4,7 +4,7 @@ import { cleanSnippets, puzzles } from "@underhood/content/puzzles";
 import type { CleanSnippet, Puzzle } from "@underhood/content/schema";
 import { schema, uuidv7 } from "@underhood/db";
 import { rankFor } from "@underhood/game";
-import { avatarSeedOf } from "./avatar";
+import { avatarImageOf, avatarSeedOf } from "./avatar";
 import { CHALLENGE_PARTICIPATION_XP, isBetter, missionRunScore, parseConfig, phaseOf, pickReviewSet, type ChallengeConfig, type ReviewConfig } from "./challenges";
 import { db } from "./env";
 import { xpEvent } from "./xp";
@@ -74,7 +74,7 @@ export async function challengeLists(now = Date.now()) {
   };
 }
 
-export type StandingRow = { rank: number; userId: string; handle: string; avatarSeed: string; score: number; timeMs: number };
+export type StandingRow = { rank: number; userId: string; handle: string; avatarSeed: string; avatarImage: string | null; score: number; timeMs: number };
 
 /** Hidden players (settings.leaderboardHidden) are left out, except for themselves. */
 const visible = (viewerId: string | null) => sql`(coalesce(json_extract(u.settings, '$.leaderboardHidden'), 0) = 0 ${viewerId ? sql`or u.id = ${viewerId}` : sql``})`;
@@ -83,9 +83,9 @@ const visible = (viewerId: string | null) => sql`(coalesce(json_extract(u.settin
 export async function topEntries(challengeIds: string[], n: number, viewerId: string | null = null) {
   const out = new Map<string, StandingRow[]>();
   if (!challengeIds.length) return out;
-  const rows = await db().all<{ challenge_id: string; user_id: string; handle: string | null; avatar_seed: string | null; score: number; time_ms: number; rn: number }>(sql`
+  const rows = await db().all<{ challenge_id: string; user_id: string; handle: string | null; avatar_seed: string | null; image: string | null; avatar_source: string | null; score: number; time_ms: number; rn: number }>(sql`
     select * from (
-      select e.challenge_id, e.user_id, u.handle, u.avatar_seed, e.score, e.time_ms,
+      select e.challenge_id, e.user_id, u.handle, u.avatar_seed, u.image, json_extract(u.settings, '$.avatarSource') as avatar_source, e.score, e.time_ms,
         row_number() over (partition by e.challenge_id order by e.score desc, e.time_ms asc) as rn
       from challenge_entries e join user u on u.id = e.user_id
       where e.challenge_id in (${sql.join(
@@ -96,7 +96,7 @@ export async function topEntries(challengeIds: string[], n: number, viewerId: st
     order by challenge_id, rn`);
   for (const r of rows) {
     const list = out.get(r.challenge_id) ?? [];
-    list.push({ rank: r.rn, userId: r.user_id, handle: r.handle ?? "anonymous", avatarSeed: avatarSeedOf({ id: r.user_id, avatarSeed: r.avatar_seed }), score: r.score, timeMs: r.time_ms });
+    list.push({ rank: r.rn, userId: r.user_id, handle: r.handle ?? "anonymous", avatarSeed: avatarSeedOf({ id: r.user_id, avatarSeed: r.avatar_seed }), avatarImage: avatarImageOf({ image: r.image, settings: { avatarSource: r.avatar_source ?? undefined } }), score: r.score, timeMs: r.time_ms });
     out.set(r.challenge_id, list);
   }
   return out;
@@ -116,8 +116,8 @@ export async function standings(challengeId: string, viewerId: string | null) {
       select count(*) as ahead from challenge_entries e join user u on u.id = e.user_id
       where e.challenge_id = ${challengeId} and e.time_ms is not null and ${visible(viewerId)}
         and (e.score > ${entry.score} or (e.score = ${entry.score} and e.time_ms < ${entry.timeMs}))`);
-    const u = await db().query.user.findFirst({ where: eq(U.id, viewerId!), columns: { id: true, handle: true, avatarSeed: true } });
-    me = { rank: (r?.ahead ?? 0) + 1, userId: viewerId!, handle: u?.handle ?? "you", avatarSeed: avatarSeedOf(u ?? { id: viewerId! }), score: entry.score, timeMs: entry.timeMs };
+    const u = await db().query.user.findFirst({ where: eq(U.id, viewerId!), columns: { id: true, handle: true, avatarSeed: true, image: true, settings: true } });
+    me = { rank: (r?.ahead ?? 0) + 1, userId: viewerId!, handle: u?.handle ?? "you", avatarSeed: avatarSeedOf(u ?? { id: viewerId! }), avatarImage: u ? avatarImageOf(u) : null, score: entry.score, timeMs: entry.timeMs };
   }
   return { top, me, entries: count?.n ?? 0, entry };
 }
@@ -231,7 +231,7 @@ export async function recordMissionRun(
 /** Entries for the admin page, best first. */
 export async function adminEntries(challengeId: string) {
   return db()
-    .select({ userId: E.userId, handle: U.handle, email: U.email, avatarSeed: U.avatarSeed, score: E.score, timeMs: E.timeMs, attempts: E.attempts, updatedAt: E.updatedAt })
+    .select({ userId: E.userId, handle: U.handle, email: U.email, avatarSeed: U.avatarSeed, image: U.image, settings: U.settings, score: E.score, timeMs: E.timeMs, attempts: E.attempts, updatedAt: E.updatedAt })
     .from(E)
     .innerJoin(U, eq(U.id, E.userId))
     .where(eq(E.challengeId, challengeId))
