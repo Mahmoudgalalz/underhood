@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { districts, licenses, missions } from "@underhood/content";
-import { HeroStreet, Skyline } from "@/components/landing/HeroStreet";
-import { ChallengeFriend, LandingNav, LandingViewed, PlayCta, Waitlist } from "@/components/landing/client";
-import { CityScout, Licenses, PhaseTabs, PredictOrder, SpotTheBug } from "@/components/landing/play";
-import { RankUpToast, ShiftObjectives, ShiftProvider, XpChip } from "@/components/landing/shift";
+import { LandingNav, LandingViewed, PlayCta, Waitlist } from "@/components/landing/client";
+import { WeeklyBoard, WeeklyCard } from "@/components/landing/live";
+import { MegaPreview } from "@/components/landing/mega";
+import { Eyebrow } from "@/components/landing/Eyebrow";
+import { BriefEcho, IncidentPatrol, SpotTheBug, WarmupHud, WarmupProvider } from "@/components/landing/warmups";
+import { LicenseBadge } from "@/components/game/LicenseBadge";
 import { Wordmark } from "@/components/shell/Wordmark";
 import { buttonClass } from "@/components/ui/Button";
+import { RankChip } from "@/components/ui/Game";
 import { cx } from "@/components/ui/cx";
 
-/** Prerendered at build time and served as a static asset: no Worker CPU per visit. */
+/** Prerendered at build time and served as a static asset: no Worker CPU per visit. Live data loads on the client. */
 export const dynamic = "force-static";
 
 export const metadata: Metadata = {
@@ -18,144 +20,201 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-const wrap = "mx-auto w-full max-w-[1200px] px-6 max-sm:px-4";
-const lede = "mt-3.5 max-w-[60ch] text-[18px] leading-7 text-text-secondary";
-const h2 = "font-display text-[clamp(30px,4vw,44px)] leading-[1.05] font-semibold tracking-[-0.02em] text-balance";
+const wrap = "mx-auto w-full max-w-[1200px] px-10 max-md:px-5";
+const section = cx(wrap, "flex scroll-mt-20 flex-col gap-10 pt-24 max-md:pt-16");
+const h2 = "font-display text-[40px] leading-[48px] font-semibold tracking-[-0.01em] text-balance max-md:text-[28px] max-md:leading-9";
+const lede = "text-[18px] leading-7 text-text-secondary";
 
-const Band = ({ id, alt, label, className, children }: { id?: string; alt?: boolean; label?: string; className?: string; children: React.ReactNode }) => (
-  <section id={id} aria-label={label} className={cx("scroll-mt-20 py-24 max-lg:py-16", alt && "border-y border-border-default bg-bg-surface", className)}>
-    <div className={wrap}>{children}</div>
-  </section>
-);
-
-const Head = ({ title, sub, xp }: { title: string; sub: string; xp?: number }) => (
-  <div className="flex flex-wrap items-end justify-between gap-4">
-    <div>
+function SectionHead({ eyebrow, title, children, wide }: { eyebrow: React.ReactNode; title: string; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className={cx("flex flex-col gap-3", wide ? "max-w-[760px]" : "max-w-[720px]")}>
+      {typeof eyebrow === "string" ? <Eyebrow>{eyebrow}</Eyebrow> : eyebrow}
       <h2 className={h2}>{title}</h2>
-      <p className={lede}>{sub}</p>
+      <p className={lede}>{children}</p>
     </div>
-    {xp && <XpChip xp={xp} />}
-  </div>
-);
+  );
+}
+
+/** The hero's skyline: flat blocks with a few lit windows. Decorative. */
+function Skyline() {
+  const blocks = [
+    [0, 120, 90, 100], [100, 70, 70, 150], [180, 140, 110, 80], [300, 40, 60, 180], [370, 110, 120, 110], [500, 90, 80, 130], [590, 150, 140, 70],
+    [740, 60, 70, 160], [820, 130, 100, 90], [930, 30, 80, 190], [1020, 100, 130, 120], [1160, 70, 70, 150], [1240, 140, 90, 80], [1340, 90, 100, 130],
+  ];
+  const amber = [[118, 90], [140, 120], [318, 70], [334, 110], [520, 110], [760, 90], [780, 140], [950, 60], [980, 100], [1180, 100], [1360, 120]];
+  const cyan = [[400, 140], [1050, 130], [850, 160]];
+  return (
+    <svg aria-hidden viewBox="0 0 1440 220" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 bottom-0 h-[220px] w-full opacity-55">
+      <g className="fill-bg-surface stroke-border-default">
+        {blocks.map(([x, y, w, h]) => (
+          <rect key={x} x={x} y={y} width={w} height={h} />
+        ))}
+      </g>
+      <g className="fill-brand-amber">
+        {amber.map(([x, y]) => (
+          <rect key={`${x}-${y}`} x={x} y={y} width="6" height="6" />
+        ))}
+      </g>
+      <g className="fill-data-cyan">
+        {cyan.map(([x, y]) => (
+          <rect key={`${x}-${y}`} x={x} y={y} width="6" height="6" />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+const JUDGED = [
+  { t: "Structure", d: "Commits, folders, naming, the ADR. Could a teammate pick this up tomorrow?" },
+  { t: "Correctness", d: "A hidden test suite will run on your final push, including the edge cases the brief hints at." },
+  { t: "Judgment", d: "What you approved, rejected and questioned in Echo’s pull requests." },
+  { t: "Ownership", d: "The AI-free check. Explain your own code, Echo offline." },
+];
 
 export default function Home() {
-  const openCount = districts.filter((d) => d.isOpen).length;
-  const title = (id: string) => missions.find((m) => m.id === id)?.title ?? id;
   return (
-    <ShiftProvider>
+    <WarmupProvider>
       <LandingViewed />
       <LandingNav />
 
-      {/* Hero: the city full-bleed, the title in the dark on the left, tonight's shift bottom-right. */}
-      <header id="top" className="relative overflow-hidden border-b border-border-default max-sm:flex max-sm:flex-col">
-        <div className="absolute inset-0 max-sm:relative max-sm:order-2 max-sm:h-[300px]">
-          <HeroStreet />
-        </div>
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,var(--uh-color-bg-base)_0%,color-mix(in_srgb,var(--uh-color-bg-base)_92%,transparent)_34%,transparent_62%)] max-lg:bg-[linear-gradient(90deg,var(--uh-color-bg-base)_0%,color-mix(in_srgb,var(--uh-color-bg-base)_85%,transparent)_60%,transparent_100%)] max-sm:hidden"
-        />
-        <div
-          className={cx(
-            wrap,
-            "relative grid min-h-[min(92svh,860px)] grid-cols-[minmax(0,600px)_minmax(0,1fr)] items-end gap-10 pt-[clamp(56px,9vw,112px)] pb-12",
-            "max-lg:grid-cols-1 max-lg:items-start max-sm:contents",
-          )}
-        >
-          <div className="max-sm:order-1 max-sm:px-4 max-sm:pt-10 max-sm:pb-2">
-            <p className="font-mono text-small font-medium text-brand-amber">Night shift · District 02: The Loop</p>
-            <h1 className="mt-[18px] mb-5 font-display text-[clamp(40px,6vw,68px)] leading-[1.05] font-semibold tracking-[-0.02em] text-balance">
-              Your AI built the city. Can you keep it running?
+      <header id="top" className="relative">
+        <Skyline />
+        <div className={cx(wrap, "relative flex flex-wrap items-start gap-12 pt-[88px] pb-[140px] max-md:pt-12 max-md:pb-24")}>
+          <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-6 pt-6 max-md:pt-0">
+            <Eyebrow>night shift · season 01</Eyebrow>
+            <h1 className="font-display text-[64px] leading-[68px] font-semibold tracking-[-0.02em] text-balance max-md:text-[40px] max-md:leading-[48px]">
+              Play the shift. Leave as the Architect.
             </h1>
-            <p className="max-w-[60ch] text-[18px] leading-7 text-text-secondary">
-              Underhood is a game where you fix a city that an AI wrote and nobody reviewed. Learn to brief, review and verify AI code, and the fundamentals underneath
-              it.
+            <p className={lede}>
+              Underhood is a game for engineers who work with AI. Fix a city an AI wrote, compete in a weekly challenge, and soon take on mega missions where you pull a
+              real repo and show how you build.
             </p>
-            <div className="mt-7 flex flex-wrap items-center gap-3.5">
-              <PlayCta location="hero" />
-              <a href="#how" className={buttonClass("secondary", "lg", "max-md:hidden")}>
-                See how a shift works
+            <div className="flex flex-wrap gap-3">
+              <a href="#arcade" className={buttonClass("primary", "lg")}>
+                Play the warm-ups
+              </a>
+              <a href="#mega" className={buttonClass("secondary", "lg")}>
+                See the mega mission preview
               </a>
             </div>
-            <p className="mt-3.5 text-small text-text-subtle">No signup. About 5 minutes. Runs in your browser.</p>
+            <p className="text-small text-text-subtle">No signup. Three warm-ups on this page, about 2 minutes. They&apos;re practice: nothing here is saved or ranked.</p>
           </div>
-          <ShiftObjectives className="w-[min(100%,380px)] justify-self-end max-lg:justify-self-start max-sm:order-3 max-sm:mx-4 max-sm:mb-8 max-sm:w-auto" />
+          <SpotTheBug />
         </div>
       </header>
 
       <main>
-        <Band label="The problem" className="py-16">
-          <ul className="grid grid-cols-3 gap-6 max-sm:grid-cols-1">
-            {["You ship code you didn't write.", "Your reviewer is also an AI.", "At 2 a.m., it's still yours."].map((l) => (
-              <li key={l} className="border-t border-brand-amber pt-4 font-mono text-[15px] leading-6">
-                {l}
-              </li>
-            ))}
-          </ul>
-        </Band>
+        <div className={wrap}>
+          <WarmupHud />
+        </div>
 
-        <Band id="how" alt>
-          <h2 className={h2}>Every mission is a real shift.</h2>
-          <p className={lede}>Five phases, one screen. Echo, your AI, does the typing. You decide what ships, and then prove you understand it with Echo switched off.</p>
-          <PhaseTabs />
-        </Band>
-
-        <Band id="bug">
-          <Head title="Echo says this is fine." sub="Click the line you wouldn't ship. Two tries." xp={40} />
-          <SpotTheBug />
-          <ChallengeFriend />
-        </Band>
-
-        <Band id="order" alt>
-          <Head title="Now predict it. No Echo." sub="This is the ownership check: in what order does the console print? Tap the three logs in order, then run it." xp={30} />
-          <PredictOrder />
-        </Band>
-
-        <Band id="licenses">
-          <h2 className={h2}>Your AI can only do what you&apos;ve proven you can do.</h2>
-          <p className={lede}>Prove a skill by hand and you earn its license. Earn it and you can delegate it: Echo takes that kind of work from then on, and you review it.</p>
-          <Licenses licenses={licenses.map((l) => ({ id: l.id, name: l.name, proof: title(l.proofMission) }))} />
-        </Band>
-
-        <Band id="city" alt>
-          <Head title={`Six districts. ${openCount === 1 ? "One is" : `${["Zero", "One", "Two", "Three", "Four", "Five", "Six"][openCount]} are`} open.`} sub={`Each district is one fundamental, played in order: ${districts.filter((d) => d.isOpen).sort((a, b) => a.sortOrder - b.sortOrder).map((d) => d.name).join(", ")}. The rest are still in fog. Scout one.`} xp={10} />
-          <CityScout
-            districts={[...districts].sort((a, b) => a.sortOrder - b.sortOrder)}
-            missions={[...missions].sort((a, b) => a.order - b.order).filter((m) => districts.some((d) => d.isOpen && d.id === m.district)).map((m) => ({ id: m.id, title: m.title, type: m.type, district: m.district, sortOrder: m.sortOrder }))}
-          />
-        </Band>
-
-        <Band id="teams">
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,440px)] items-center gap-10 max-lg:grid-cols-1">
-            <div>
-              <h2 className={h2}>Onboarding juniors who grew up with AI?</h2>
-              <p className={lede}>
-                Team accounts are coming: shared districts, review accuracy per person, and incidents you can run as drills. Join the waitlist and we&apos;ll write when
-                they open.
-              </p>
-            </div>
-            <div className="rounded-lg border border-border-default bg-bg-surface p-6">
-              <Waitlist />
-            </div>
+        <section id="arcade" aria-labelledby="arcade-title" className={section}>
+          <div className="flex max-w-[720px] flex-col gap-3">
+            <Eyebrow>warm-ups · see it · direct it</Eyebrow>
+            <h2 id="arcade-title" className={h2}>
+              Two more before your first shift.
+            </h2>
+            <p className={lede}>Each one is a small piece of the real game: keep the city up, and brief Echo well enough that it can&apos;t guess wrong.</p>
           </div>
-        </Band>
+          <div className="flex flex-wrap items-stretch gap-6">
+            <IncidentPatrol />
+            <BriefEcho />
+          </div>
+        </section>
 
-        <section className="relative overflow-hidden border-t border-border-default">
-          <Skyline />
-          <div className={cx(wrap, "relative pt-24 pb-[180px]")}>
-            <h2 className="max-w-[14ch] font-display text-[clamp(34px,5vw,56px)] leading-[1.05] font-semibold tracking-[-0.02em]">The city&apos;s still running. For now.</h2>
-            <div className="mt-7 flex flex-wrap items-center gap-3.5">
-              <PlayCta location="final" />
-              <span className="text-small text-text-subtle">Free. No signup until you want to save.</span>
+        <section id="weekly" aria-label="Weekly challenge" className={section}>
+          <SectionHead eyebrow="weekly challenge · competition" title="A new challenge most weeks. Same one for everyone.">
+            Each weekly challenge is a review set, a best score on one mission, or a speedrun. Everyone plays the same one, it has its own standings, and ties go to the
+            faster time.
+          </SectionHead>
+          <div className="flex flex-wrap items-stretch gap-6">
+            <WeeklyCard />
+            <WeeklyBoard />
+          </div>
+        </section>
+
+        <section id="mega" aria-label="Mega missions (preview)" className={section}>
+          <SectionHead
+            wide
+            title="One repo. Five tasks. One Software Architect."
+            eyebrow={
+              <div className="flex flex-wrap items-center gap-3">
+                <Eyebrow>mega mission 01 · the architect seat</Eyebrow>
+                <span className="rounded-sm border border-status-warning px-2 font-mono text-[11px] leading-[22px] tracking-[0.08em] text-status-warning uppercase">
+                  preview · coming
+                </span>
+              </div>
+            }
+          >
+            Mega missions aren&apos;t open yet. Here&apos;s the plan: you pull a real repository, work through the brief, and push. We read how you organised it as
+            closely as whether it runs, and the best submission takes the Architect seat for the season.
+          </SectionHead>
+          <div className="flex flex-wrap items-stretch gap-6">
+            <MegaPreview />
+            <aside className="flex min-w-0 flex-[2_1_340px] flex-col gap-4">
+              <div className="flex flex-col gap-4 rounded-2xl border border-border-default bg-bg-surface p-6 max-sm:p-4">
+                <Eyebrow>how you&apos;ll be judged</Eyebrow>
+                {JUDGED.map((j) => (
+                  <div key={j.t} className="flex flex-col gap-1 border-b border-border-default pb-3">
+                    <span className="font-display text-[20px] leading-7 font-semibold">{j.t}</span>
+                    <span className="text-small text-text-secondary">{j.d}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-col gap-4 rounded-2xl border border-echo-violet bg-bg-raised p-6 max-sm:p-4">
+                <Eyebrow>planned for the winner</Eyebrow>
+                <div className="flex items-center gap-5">
+                  <LicenseBadge state="delegated" label="Software Architect" size={72} />
+                  <div className="flex flex-col items-start gap-2">
+                    <RankChip rank="architect" />
+                    <span className="font-display text-[20px] leading-7 font-semibold">The Architect seat, season 01</span>
+                  </div>
+                </div>
+                <p className="text-[15px] leading-6 text-text-secondary">The seat on your profile for the season, and your repo shown as the reference solution. Details when it opens.</p>
+                <Waitlist
+                  id="mega"
+                  source="mega"
+                  label="Tell me when mega missions open"
+                  button="Notify me"
+                  hint="One email when the first mega mission opens. Nothing else."
+                  done="You're on the list. We'll write when the first mega mission opens."
+                />
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <section aria-labelledby="final-title" className={cx(wrap, "py-24 max-md:py-16")}>
+          <div className="flex flex-wrap items-end justify-between gap-8 border-t border-brand-amber pt-12">
+            <div className="flex max-w-[640px] flex-col gap-3">
+              <h2 id="final-title" className={h2}>
+                Your shift starts when you do.
+              </h2>
+              <p className={lede}>The warm-ups were practice. The first mission is the real game: sign in when you want your progress saved and a place on the weekly board.</p>
+            </div>
+            <div className="flex flex-col items-start gap-2">
+              <span className="flex flex-wrap gap-3">
+                <PlayCta location="final" />
+              </span>
+              <span className="text-small text-text-subtle">No signup. About 5 minutes. Runs in your browser.</span>
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-border-default py-7 text-small text-text-secondary">
-        <div className={cx(wrap, "flex flex-wrap items-center gap-x-6 gap-y-4")}>
+      <footer className="border-t border-border-default">
+        <div className={cx(wrap, "flex flex-wrap items-center justify-between gap-4 py-6")}>
           <Wordmark size={18} />
-          <nav className="flex gap-6" aria-label="Footer">
+          <nav aria-label="Footer" className="flex flex-wrap gap-6 text-small text-text-secondary">
+            <a href="#weekly" className="hover:text-text-primary">
+              Weekly challenge
+            </a>
+            <a href="#mega" className="hover:text-text-primary">
+              Mega missions
+            </a>
+            <Link href="/leaderboard" className="hover:text-text-primary">
+              Leaderboard
+            </Link>
             <Link href="/privacy" className="hover:text-text-primary">
               Privacy
             </Link>
@@ -166,11 +225,8 @@ export default function Home() {
               Contact
             </a>
           </nav>
-          <p className="ml-auto max-sm:ml-0">Made for engineers who want to know what&apos;s under the hood.</p>
         </div>
       </footer>
-
-      <RankUpToast />
-    </ShiftProvider>
+    </WarmupProvider>
   );
 }
