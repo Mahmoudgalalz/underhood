@@ -56,5 +56,15 @@ export function avatarSpec(seed: string): AvatarSpec {
 /** The seed in effect for a user. */
 export const avatarSeedOf = (u: { id: string; avatarSeed?: string | null }) => u.avatarSeed || u.id;
 
+/** GitHub's avatar host; anything else in `user.image` is never shown. */
+export const isGithubAvatar = (url: string | null | undefined): url is string => !!url && /^https:\/\/avatars\.githubusercontent\.com\//.test(url);
+
+/**
+ * The photo to show for a player, or null for the generated avatar: their GitHub photo unless
+ * they picked the generated one in Settings (settings.avatarSource).
+ */
+export const avatarImageOf = (u: { image?: string | null; settings?: { avatarSource?: string } | null }) =>
+  u.settings?.avatarSource !== "generated" && isGithubAvatar(u.image) ? u.image : null;
+
 /** A fresh random seed (for "Shuffle avatar"). */
 export const newAvatarSeed = () => Math.random().toString(36).slice(2, 10);

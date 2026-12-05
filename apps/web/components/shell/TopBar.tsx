@@ -31,7 +31,7 @@ export function TopBar({ me }: { me: Me | null }) {
           <span className="flex items-center gap-1.5 text-small text-text-secondary" aria-label={`${me?.licenses?.length ?? 0} licenses`}>
             <LicenseGlyph /> {me?.licenses?.length ?? 0}
           </span>
-          <AvatarMenu handle={u.handle} seed={avatarSeedOf(u)} isAdmin={!!me?.isAdmin} />
+          <AvatarMenu handle={u.handle} seed={avatarSeedOf(u)} image={u.avatarImage} isAdmin={!!me?.isAdmin} />
         </div>
       ) : me ? (
         <Link href="/signin" className={buttonClass("secondary", "sm")}>
@@ -64,7 +64,7 @@ function LevelReadout({ xp, level: l }: { xp: number; level: NonNullable<Me["lev
   );
 }
 
-function AvatarMenu({ handle, seed, isAdmin }: { handle: string | null; seed: string; isAdmin: boolean }) {
+function AvatarMenu({ handle, seed, image, isAdmin }: { handle: string | null; seed: string; image: string | null; isAdmin: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -89,7 +89,7 @@ function AvatarMenu({ handle, seed, isAdmin }: { handle: string | null; seed: st
         aria-label="Account menu"
         onClick={() => setOpen((o) => !o)}
       >
-        <Avatar seed={seed} size={30} />
+        <Avatar seed={seed} image={image} size={30} />
       </button>
       {open && (
         <div role="menu" className="absolute right-0 mt-2 w-48 rounded-md border border-border-default bg-bg-raised p-1 shadow-lg motion-safe:animate-[uh-in_150ms_var(--ease-ui)]">

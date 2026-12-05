@@ -29,7 +29,14 @@ export type UserSettings = {
   leaderboardHidden?: boolean;
   /** Weekly challenge announcement emails. On unless set to false; every email links to turn it off. */
   challengeEmail?: boolean;
+  /** Which picture to show: the GitHub photo (default when there is one) or the generated avatar. */
+  avatarSource?: "github" | "generated";
+  /** Show the GitHub name, bio, location and site on the public profile. On unless set to false. */
+  showGithub?: boolean;
 };
+
+/** Public GitHub profile fields, refreshed from api.github.com/user on each GitHub sign-in. */
+export type GithubProfile = { login: string; name: string | null; bio: string | null; location: string | null; blog: string | null; syncedAt: number };
 
 const now = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
 const ts = (name: string) => integer(name, { mode: "timestamp_ms" });
@@ -57,6 +64,8 @@ export const user = sqliteTable(
     aiCalls: integer("ai_calls").notNull().default(0),
     /** Seed for the generated avatar (apps/web/lib/avatar.ts). Null: derived from the user id. */
     avatarSeed: text("avatar_seed"),
+    /** Set from GitHub on sign-in (lib/github.ts); null for email-only accounts. */
+    github: text("github", { mode: "json" }).$type<GithubProfile>(),
     /** "admin" opens /admin (analytics, weekly challenges). Also granted by the ADMIN_EMAILS var. */
     role: text("role", { enum: ["player", "admin"] }).notNull().default("player"),
   },

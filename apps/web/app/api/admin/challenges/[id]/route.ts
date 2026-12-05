@@ -4,7 +4,7 @@ import { challengeInput, parseConfig, phaseOf } from "@/lib/challenges";
 import { adminEntries } from "@/lib/challenges-server";
 import { emailCounts } from "@/lib/challenge-email";
 import { requireAdmin } from "@/lib/admin";
-import { avatarSeedOf } from "@/lib/avatar";
+import { avatarImageOf, avatarSeedOf } from "@/lib/avatar";
 import { db } from "@/lib/env";
 import { error, json } from "@/lib/http";
 
@@ -21,7 +21,7 @@ export async function GET(req: Request, { params }: Ctx) {
   const [entries, emails] = await Promise.all([adminEntries(c.id), emailCounts(c.id)]);
   return json({
     challenge: { ...c, startsAt: +c.startsAt, endsAt: +c.endsAt, announcedAt: c.announcedAt ? +c.announcedAt : null, phase: phaseOf(c) },
-    entries: entries.map((e) => ({ ...e, avatarSeed: avatarSeedOf({ id: e.userId, avatarSeed: e.avatarSeed }), updatedAt: +e.updatedAt })),
+    entries: entries.map(({ image, settings, ...e }) => ({ ...e, avatarSeed: avatarSeedOf({ id: e.userId, avatarSeed: e.avatarSeed }), avatarImage: avatarImageOf({ image, settings }), updatedAt: +e.updatedAt })),
     emails,
   });
 }

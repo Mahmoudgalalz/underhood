@@ -27,7 +27,7 @@ type Data = {
     announcedAt: number | null;
     phase: "upcoming" | "live" | "ended";
   };
-  entries: { userId: string; handle: string | null; email: string; avatarSeed: string; score: number; timeMs: number | null; attempts: number; updatedAt: number }[];
+  entries: { userId: string; handle: string | null; email: string; avatarSeed: string; avatarImage: string | null; score: number; timeMs: number | null; attempts: number; updatedAt: number }[];
   emails: { sent: number; failed: number; pending: number; sentToday: number; perDay: number; perRun: number };
 };
 
@@ -184,7 +184,7 @@ export function AdminChallenge({ id }: { id: string }) {
                 {d.entries.map((e, i) => (
                   <li key={e.userId} className="flex items-center gap-2">
                     <span className="w-6 text-right font-mono text-text-subtle">{e.timeMs === null ? "–" : i + 1}</span>
-                    <Avatar seed={e.avatarSeed} size={20} />
+                    <Avatar seed={e.avatarSeed} image={e.avatarImage} size={20} />
                     <span className="min-w-0 flex-1 truncate" title={e.email}>
                       {e.handle ?? e.email}
                     </span>

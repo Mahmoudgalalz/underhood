@@ -53,7 +53,7 @@ export default async function LicensePage({ params }: Params) {
             <h1 className="font-display text-display-sm font-semibold">{lic.name}</h1>
             <div className="flex items-center gap-3 max-sm:justify-center">
               <Link href={`/u/${p.handle}`} className="flex items-center gap-2 font-semibold underline-offset-4 hover:underline">
-                <Avatar seed={p.avatarSeed} size={24} />
+                <Avatar seed={p.avatarSeed} image={p.avatarImage} size={24} />
                 {p.handle}
               </Link>
               <RankChip rank={p.level.rank} />
@@ -94,6 +94,7 @@ export default async function LicensePage({ params }: Params) {
           body: `Proved by hand with the AI locked, before delegating it. Mastered ${proof?.title ?? "the proof mission"}.`,
           handle: p.handle,
           avatarSeed: p.avatarSeed,
+          avatarImage: p.avatarImage,
           date: state === "delegated" ? "Delegated to Echo" : "Earned",
           url: withRef(path),
           filename: `underhood-license-${lic.id}.png`,

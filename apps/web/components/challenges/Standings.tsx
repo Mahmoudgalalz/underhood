@@ -3,7 +3,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { cx } from "@/components/ui/cx";
 import { formatMs } from "@/lib/challenges";
 
-export type Standing = { rank: number; userId: string; handle: string; avatarSeed: string; score: number; timeMs: number };
+export type Standing = { rank: number; userId: string; handle: string; avatarSeed: string; avatarImage?: string | null; score: number; timeMs: number };
 
 /**
  * A challenge's standings: top rows, then the viewer's own row if they're further down. A list
@@ -39,7 +39,7 @@ function Row({ r, mine, max }: { r: Standing; mine: boolean; max?: number | null
   return (
     <li className={cx("flex items-center gap-3 rounded-md px-2 py-1.5 text-small", mine && "bg-brand-amber/12 outline outline-1 -outline-offset-1 outline-brand-amber/60")}>
       <span className="w-7 shrink-0 text-right font-mono tabular-nums text-text-secondary">{r.rank}</span>
-      <Avatar seed={r.avatarSeed} size={24} />
+      <Avatar seed={r.avatarSeed} image={r.avatarImage} size={24} />
       <Link href={`/u/${r.handle}`} className="min-w-0 flex-1 truncate hover:underline">
         {r.handle}
         {mine && <span className="text-text-subtle"> (you)</span>}

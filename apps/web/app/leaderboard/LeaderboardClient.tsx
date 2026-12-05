@@ -8,7 +8,7 @@ import { LeaderboardSkeleton, LeaderboardTable, Podium, type LeaderboardEntry } 
 import { Tabs } from "@/components/ui/Tabs";
 import { buttonClass } from "@/components/ui/Button";
 
-type Row = { place: number | null; handle: string | null; avatarSeed: string; level: number; rank: string; xp: number; score: number; points?: number };
+type Row = { place: number | null; handle: string | null; avatarSeed: string; avatarImage: string | null; level: number; rank: string; xp: number; score: number; points?: number };
 type Board = {
   window: "all" | "week";
   district: string | null;
@@ -111,6 +111,7 @@ function BoardView({ board, scoreLabel, signedIn, districtName }: { board: Board
     place: r.place,
     handle: r.handle,
     avatarSeed: r.avatarSeed,
+    avatarImage: r.avatarImage,
     rank: r.rank,
     level: r.level,
     score: fmt(r.score),

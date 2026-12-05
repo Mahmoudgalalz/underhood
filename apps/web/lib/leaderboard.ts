@@ -1,7 +1,7 @@
 import "server-only";
 import { sql, type SQL } from "drizzle-orm";
 import { levelInfo } from "@underhood/game";
-import { avatarSeedOf } from "./avatar";
+import { avatarImageOf, avatarSeedOf } from "./avatar";
 import { districts, missions } from "./content";
 import { db } from "./env";
 import { isoWeek } from "./oncall";
@@ -24,6 +24,8 @@ export interface BoardRow {
   place: number | null;
   handle: string | null;
   avatarSeed: string;
+  /** GitHub photo, or null for the generated avatar (lib/avatar.ts avatarImageOf). */
+  avatarImage: string | null;
   /** Level and the rank it maps to (for RankChip). */
   level: number;
   rank: string;
@@ -51,7 +53,7 @@ export const boardDistricts = () =>
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((d) => ({ id: d.id, name: d.name }));
 
-type Raw = { id: string; handle: string | null; avatar_seed: string | null; xp: number; rank: string; score: number; points?: number | null };
+type Raw = { id: string; handle: string | null; avatar_seed: string | null; image: string | null; avatar_source: string | null; xp: number; rank: string; score: number; points?: number | null };
 
 const visible = sql`u.handle is not null and coalesce(json_extract(u.settings, '$.leaderboardHidden'), 0) = 0`;
 
@@ -61,6 +63,7 @@ function toRow(r: Raw, place: number | null): BoardRow {
     place,
     handle: r.handle,
     avatarSeed: avatarSeedOf({ id: r.id, avatarSeed: r.avatar_seed }),
+    avatarImage: avatarImageOf({ image: r.image, settings: { avatarSource: r.avatar_source ?? undefined } }),
     level: l.level,
     rank: l.rank,
     xp: Number(r.xp),
@@ -102,7 +105,7 @@ async function publicRows(window: BoardWindow, district: string | null, since: n
   const d = db();
   if (district) {
     const rows = await d.all<Raw>(sql`
-      select u.id, u.handle, u.avatar_seed, u.xp, u.rank, a.score, a.points
+      select u.id, u.handle, u.avatar_seed, u.image, json_extract(u.settings, '$.avatarSource') as avatar_source, u.xp, u.rank, a.score, a.points
       from (${districtAgg(district)}) a join user u on u.id = a.user_id
       where a.score > 0 and ${visible}
       order by a.score desc, a.points desc, u.created_at asc
@@ -111,7 +114,7 @@ async function publicRows(window: BoardWindow, district: string | null, since: n
   }
   if (window === "week") {
     const rows = await d.all<Raw>(sql`
-      select u.id, u.handle, u.avatar_seed, u.xp, u.rank, w.score
+      select u.id, u.handle, u.avatar_seed, u.image, json_extract(u.settings, '$.avatarSource') as avatar_source, u.xp, u.rank, w.score
       from (${weekAgg(since)}) w join user u on u.id = w.user_id
       where w.score > 0 and ${visible}
       order by w.score desc, u.xp desc, u.created_at asc
@@ -119,7 +122,7 @@ async function publicRows(window: BoardWindow, district: string | null, since: n
     return placed(rows, (a, b) => a.score === b.score);
   }
   const rows = await d.all<Raw>(sql`
-    select u.id, u.handle, u.avatar_seed, u.xp, u.rank, u.xp as score
+    select u.id, u.handle, u.avatar_seed, u.image, json_extract(u.settings, '$.avatarSource') as avatar_source, u.xp, u.rank, u.xp as score
     from user u
     where u.xp > 0 and ${visible}
     order by u.xp desc, u.created_at asc
@@ -153,7 +156,7 @@ export async function getBoard(window: BoardWindow, district: string | null, now
 export async function myRow(user: SessionUser, window: BoardWindow, district: string | null, now = new Date()): Promise<BoardRow & { hidden: boolean }> {
   const d = db();
   const since = +isoWeek(now).start;
-  const base: Raw = { id: user.id, handle: user.handle, avatar_seed: user.avatarSeed, xp: user.xp, rank: user.rank, score: user.xp };
+  const base: Raw = { id: user.id, handle: user.handle, avatar_seed: user.avatarSeed, image: user.image ?? null, avatar_source: user.settings?.avatarSource ?? null, xp: user.xp, rank: user.rank, score: user.xp };
   let above: SQL;
   if (district) {
     const [mine] = await d.all<{ score: number; points: number }>(districtAgg(district, user.id));

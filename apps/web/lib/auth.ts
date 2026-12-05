@@ -5,6 +5,7 @@ import { magicLink } from "better-auth/plugins/magic-link";
 import { schema, uuidv7 } from "@underhood/db";
 import { cf, db } from "./env";
 import { magicLinkEmail, sendEmail } from "./email";
+import { syncGithubProfile } from "./github";
 
 /**
  * Better Auth, built per request because the D1 binding is per request. No passwords:
@@ -49,6 +50,14 @@ export function getAuth(origin?: string) {
     socialProviders: github
       ? { github: { clientId: env.GITHUB_CLIENT_ID!, clientSecret: env.GITHUB_CLIENT_SECRET!, scope: ["read:user", "user:email"] } }
       : {},
+    // After each GitHub sign-in (account created, or its tokens refreshed), copy the public GitHub
+    // profile and photo onto the user. Runs in the sign-in request; failures are logged, not thrown.
+    databaseHooks: {
+      account: {
+        create: { after: async (a) => (a.providerId === "github" ? syncGithubProfile(a.userId, a.accessToken) : undefined) },
+        update: { after: async (a) => (a.providerId === "github" ? syncGithubProfile(a.userId, a.accessToken) : undefined) },
+      },
+    },
     plugins: [
       magicLink({
         expiresIn: 15 * 60,

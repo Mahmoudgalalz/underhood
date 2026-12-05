@@ -16,6 +16,7 @@ export interface LeaderboardEntry {
   place: number | null;
   handle: string | null;
   avatarSeed: string;
+  avatarImage?: string | null;
   /** The ranked value, formatted (e.g. "1,240"). */
   score: ReactNode;
   /** An optional second value (e.g. a tie-breaker or time). */
@@ -40,7 +41,7 @@ function Player({ e, size = 28 }: { e: LeaderboardEntry; size?: number }) {
   const name = e.handle ?? "you";
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <Avatar seed={e.avatarSeed} size={size} />
+      <Avatar seed={e.avatarSeed} image={e.avatarImage} size={size} />
       {e.handle ? (
         <Link href={`/u/${e.handle}`} className="truncate font-semibold underline-offset-4 hover:underline">
           {name}
@@ -165,7 +166,7 @@ export function Podium({ rows, scoreLabel, label = "Top three" }: { rows: Leader
               <span className="sr-only">Place {placeLabel(e.place)}: </span>
               <span aria-hidden>#{placeLabel(e.place)}</span>
             </span>
-            <Avatar seed={e.avatarSeed} size={i === 0 ? 72 : 56} className={cx("border-2", p.ring)} />
+            <Avatar seed={e.avatarSeed} image={e.avatarImage} size={i === 0 ? 72 : 56} className={cx("border-2", p.ring)} />
             <span className="flex max-w-full items-center gap-2">
               {e.handle ? (
                 <Link href={`/u/${e.handle}`} className="truncate font-display text-heading font-semibold underline-offset-4 hover:underline">

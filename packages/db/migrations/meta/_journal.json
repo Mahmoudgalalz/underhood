@@ -29,6 +29,13 @@
       "when": 1796406125886,
       "tag": "0003_leaderboard_index",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796498571790,
+      "tag": "0004_github_profile",
+      "breakpoints": true
     }
   ]
 }

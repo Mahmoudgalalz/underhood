@@ -1,3 +1,5 @@
+"use client";
+import { useState } from "react";
 import { avatarSpec, type AvatarColor } from "@/lib/avatar";
 import { cx } from "./cx";
 
@@ -13,11 +15,36 @@ const FILL: Record<AvatarColor, string> = {
   "data-cyan-light": "fill-data-cyan-light",
 };
 
+type Props = { seed: string; image?: string | null; size?: number; className?: string; label?: string };
+
 /**
- * A player's generated avatar. `seed` is `avatarSeed ?? user id` (lib/avatar.ts avatarSeedOf).
- * Decorative by default; pass `label` when it stands alone as the only identification.
+ * A player's picture: their GitHub photo when `image` is set (lib/avatar.ts avatarImageOf), else
+ * the generated avatar from `seed` (`avatarSeed ?? user id`). A photo that fails to load falls
+ * back to the generated one. Decorative by default; pass `label` when it stands alone as the only
+ * identification.
  */
-export function Avatar({ seed, size = 32, className, label }: { seed: string; size?: number; className?: string; label?: string }) {
+export function Avatar({ image, ...p }: Props) {
+  const [broken, setBroken] = useState(false);
+  if (!image || broken) return <Generated {...p} />;
+  return (
+    // A plain <img>: GitHub already serves sized avatars, and next/image would route through the Worker.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`${image}${image.includes("?") ? "&" : "?"}s=${Math.min(460, p.size ? p.size * 2 : 64)}`}
+      width={p.size ?? 32}
+      height={p.size ?? 32}
+      alt={p.label ?? ""}
+      aria-hidden={p.label ? undefined : true}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setBroken(true)}
+      className={cx("shrink-0 rounded-full bg-bg-raised object-cover", p.className)}
+    />
+  );
+}
+
+function Generated({ seed, size = 32, className, label }: Omit<Props, "image">) {
   const a = avatarSpec(seed);
   return (
     <svg

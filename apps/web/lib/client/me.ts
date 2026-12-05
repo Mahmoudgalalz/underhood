@@ -13,6 +13,12 @@ export interface Me {
     image: string | null;
     /** Generated avatar seed; null means the user id (lib/avatar.ts avatarSeedOf). */
     avatarSeed: string | null;
+    /** The photo to show (GitHub, unless they picked the generated avatar); null for generated. */
+    avatarImage: string | null;
+    /** Signed in with GitHub and has a photo there, so Settings can offer the choice. */
+    hasGithubPhoto: boolean;
+    /** Public GitHub details copied at sign-in (lib/github.ts). */
+    github: { login: string; name: string | null; bio: string | null; location: string | null; blog: string | null } | null;
     xp: number;
     rank: string;
     aiUsage: string | null;
