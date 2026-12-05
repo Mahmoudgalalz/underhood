@@ -132,7 +132,7 @@ Open a PR from `claude/sleepy-cannon-mpo82o` to `main`, wait for CI (typecheck, 
 pnpm deploy:staging
 ```
 
-This runs the checks, builds, fails if the Worker is over the size limit, applies migrations 0002 and 0003 to the staging D1, deploys, and hits `/api/health`. Then on https://underhood-dev.kroking.dev check by hand:
+This runs the checks, builds, fails if the Worker is over the size limit, applies migrations 0002, 0003 and 0004 (the `github` profile column) to the staging D1, deploys, and hits `/api/health`. Then on https://underhood-dev.kroking.dev check by hand:
 
 - [ ] `/city`: three lit districts, labels `x/7`, `x/11`, `x/6`; the current one pulses.
 - [ ] Play The Core mission 1 to the end; the next building lights, and on finishing c6 the "On to The Loop" button works.
