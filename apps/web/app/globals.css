@@ -31,10 +31,3 @@
 @keyframes uh-in { from { opacity: 0; transform: translateY(4px); } }
 @keyframes uh-light-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--uh-color-brand-amber) 25%, transparent); } }
 @keyframes uh-dot { 50% { opacity: 0.3; } }
-/* Landing: the hero street and the shift HUD. */
-@keyframes uh-drive { from { transform: translateX(-120px); } to { transform: translateX(1560px); } }
-@keyframes uh-spark { 0%, 100% { opacity: 0.15; } 8% { opacity: 1; } 12% { opacity: 0.2; } 18% { opacity: 0.9; } }
-@keyframes uh-bob { 50% { transform: translateY(-8px); } }
-@keyframes uh-xp-float { from { opacity: 0; transform: translateY(6px); } 20% { opacity: 1; } to { opacity: 0; transform: translateY(-18px); } }
-@keyframes uh-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
-@keyframes uh-blink { 50% { opacity: 0; } }
